@@ -7,8 +7,22 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt = (n, d = 0) => Number(n).toLocaleString('pt-BR', {minimumFractionDigits: d, maximumFractionDigits: d});
 const ord = n => n + 'º';
-const MEM = new Map(); // estado só em memória (a prévia não permite armazenamento do navegador)
-const store = { get(k, d) { return MEM.has(k) ? MEM.get(k) : d; }, set(k, v) { MEM.set(k, v); } };
+const MEM = new Map();
+const store = {
+  get(k, d) {
+    if (MEM.has(k)) return MEM.get(k);
+    try { const v = localStorage.getItem(k); if (v != null) { const p = JSON.parse(v); MEM.set(k, p); return p; } } catch (e) {}
+    return d;
+  },
+  set(k, v) {
+    MEM.set(k, v);
+    try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {}
+  },
+  del(k) {
+    MEM.delete(k);
+    try { localStorage.removeItem(k); } catch (e) {}
+  }
+};
 const norm = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 let H; // dados
@@ -1443,6 +1457,676 @@ function pageCorrida(y, round) {
   return `<div class="race-hero">${podiumArea}${infoBox}</div>${dyk}${strip}`;
 }
 
+
+/* ---------------- EDITOR NATIVO DO SITE (#/editor) ---------------- */
+const ED_TABS = [
+  ['pilotos', 'Pilotos'],
+  ['construtores', 'Construtores'],
+  ['temporadas', 'Temporadas & Corridas'],
+  ['gps', 'Grandes Prêmios'],
+  ['motores', 'Motores'],
+  ['recordes', 'Recordes'],
+  ['nacoes', 'Nações'],
+  ['arquivo', 'Arquivo'],
+  ['fontes', 'Fontes'],
+  ['json', 'JSON Avançado']
+];
+const ED = {tab: 'pilotos', q: '', sel: null, recKind: 'RP', arqSub: 'hist', jsonTarget: 'H', confirmDel: false, confirmReset: false};
+
+function edToast(msg, isErr = false) {
+  let t = $('#edToast');
+  if (!t) {
+    t = document.createElement('div');
+    t.id = 'edToast';
+    t.className = 'ed-toast';
+    document.body.appendChild(t);
+  }
+  t.textContent = msg;
+  t.classList.toggle('err', isErr);
+  t.classList.add('show');
+  clearTimeout(t._tm);
+  t._tm = setTimeout(() => t.classList.remove('show'), 3200);
+}
+
+function edPersist(which = 'H', msg = 'Alterações salvas no site!') {
+  if (which === 'H' || which === 'both') {
+    store.set('sff1.edit.H', H);
+    X.dirtyH = true;
+  }
+  if ((which === 'D' || which === 'both') && D) {
+    store.set('sff1.edit.D', D);
+    X.dirtyD = true;
+  }
+  index(H);
+  $('#leagueSeason').textContent = `1950–${X.lastYear.ano}`;
+  $('#leagueUpdated').textContent = `${H.P.length} pilotos · ${H.G.length} GPs`;
+  edToast(msg);
+}
+
+function edDownload(obj, filename) {
+  const blob = new Blob([JSON.stringify(obj, null, 2)], {type: 'application/json;charset=utf-8'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  edToast(`Arquivo ${filename} baixado! Substitua em data/${filename} no GitHub.`);
+}
+
+const parseYrs = s => String(s || '').split(/[,\s;]+/).map(x => parseInt(x, 10)).filter(n => !isNaN(n) && n > 1900);
+const parseIntOr0 = s => { const n = parseInt(s, 10); return isNaN(n) ? 0 : n; };
+const parsePairs = s => String(s || '').split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+  const [id, n] = l.split(/[,;:\t]+/).map(x => x.trim());
+  return [id, parseInt(n, 10) || 0];
+}).filter(x => x[0] && x[1] > 0);
+const fmtPairs = arr => (arr || []).map(([id, n]) => `${id}, ${n}`).join('\n');
+const slugify = s => norm(s).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || ('item-' + Date.now());
+
+function pageEditor(tab = 'pilotos', sel = null) {
+  if (ED_TABS.some(t => t[0] === tab)) ED.tab = tab;
+  if (sel !== null && sel !== undefined) ED.sel = sel;
+  ED.confirmDel = false;
+  ED.confirmReset = false;
+  setChrome('Editor do Site', null, null, '');
+
+  const dirtyBadge = (X.dirtyH || X.dirtyD)
+    ? '<span class="ed-badge">● Alterações locais salvas (baixe o JSON para publicar no GitHub)</span>'
+    : '<span class="ed-badge clean">Sincronizado com o site</span>';
+
+  const toolbar = `<div class="ed-toolbar">
+    <div class="ed-tb-left">
+      <button type="button" id="edSaveBtn" class="btn-small ed-btn-save">💾 Salvar alterações</button>
+      <button type="button" id="edDlH" class="btn-small">⬇ Baixar historia.json</button>
+      ${D ? '<button type="button" id="edDlD" class="btn-small">⬇ Baixar docs.json</button>' : ''}
+      <label class="btn-small ghost ed-import-lbl">⬆ Importar JSON<input type="file" id="edImportFile" accept=".json,application/json" hidden></label>
+      <button type="button" id="edResetBtn" class="btn-small ghost">↺ Restaurar original</button>
+    </div>
+    <div class="ed-tb-right">${dirtyBadge}</div>
+  </div>
+  <div id="edResetConfirm" class="ed-confirm" hidden>
+    <span>Descartar todas as edições locais e voltar aos arquivos originais publicados?</span>
+    <button type="button" id="edResetYes" class="btn-small ed-btn-danger">Sim, restaurar</button>
+    <button type="button" id="edResetNo" class="btn-small ghost">Cancelar</button>
+  </div>`;
+
+  const tabs = `<div class="contenttab ed-tabs">${ED_TABS.map(([k, l]) => k === ED.tab ? `<span class="on">${l}</span>` : `<a href="#/editor/${k}">${l}</a>`).join('')}</div>`;
+
+  let body = '';
+  switch (ED.tab) {
+    case 'pilotos': body = edPilotosHTML(); break;
+    case 'construtores': body = edConstrutoresHTML(); break;
+    case 'temporadas': body = edTemporadasHTML(); break;
+    case 'gps': body = edGPsHTML(); break;
+    case 'motores': body = edMotoresHTML(); break;
+    case 'recordes': body = edRecordesHTML(); break;
+    case 'nacoes': body = edNacoesHTML(); break;
+    case 'arquivo': body = edArquivoHTML(); break;
+    case 'fontes': body = edFontesHTML(); break;
+    case 'json': body = edJsonHTML(); break;
+  }
+  return toolbar + tabs + `<div class="ed-workspace">${body}</div>`;
+}
+
+function edPilotosHTML() {
+  const q = norm(ED.q);
+  const list = H.P.filter(p => !q || norm(pRaw(p) + ' ' + p.nac + ' ' + p.id).includes(q))
+    .slice().sort((a, b) => (b.v || 0) - (a.v || 0) || pRaw(a).localeCompare(pRaw(b), 'pt'));
+  const cur = (ED.sel && X.P[ED.sel]) ? X.P[ED.sel] : list[0];
+  if (cur) ED.sel = cur.id;
+  const nacs = Object.keys(H.PAIS || {}).sort();
+  return `<div class="ed-split">
+    <aside class="ed-list">
+      <div class="ed-list-top">
+        <input id="edSearch" type="search" value="${esc(ED.q)}" placeholder="Filtrar piloto…">
+        <button type="button" id="edAddPiloto" class="btn-small">+ Novo</button>
+      </div>
+      <div class="ed-items">${list.map(p => `<button type="button" class="ed-item ${cur?.id === p.id ? 'on' : ''}" data-ed-sel="${esc(p.id)}"><span>${flg(p.iso, p.nac)}${pName(p)}</span><small>${p.v || 0}V · ${p.pod || 0}Pód</small></button>`).join('')}</div>
+    </aside>
+    <form id="edForm" class="ed-form" data-kind="piloto">
+      ${cur ? `<h4>Editar piloto: <b>${pName(cur)}</b> <a class="small" href="#/piloto/${esc(cur.id)}">ver página »</a></h4>
+      <input type="hidden" name="origId" value="${esc(cur.id)}">
+      <div class="ed-grid">
+        <label>Nome<input name="n" value="${esc(cur.n || '')}" required></label>
+        <label>Sobrenome (CAIXA ALTA)<input name="s" value="${esc(cur.s || '')}" required></label>
+        <label>ID (slug)<input name="id" value="${esc(cur.id)}" required></label>
+        <label>Nacionalidade<select name="nac">${nacs.map(c => `<option value="${esc(c)}" ${cur.nac === c ? 'selected' : ''}>${esc(c)} — ${esc(countryName(c))}</option>`).join('')}</select></label>
+        <label>Status de campeão<select name="camp"><option value="" ${!cur.camp ? 'selected' : ''}>Sem título</option><option value="ativo" ${cur.camp === 'ativo' ? 'selected' : ''}>Campeão em atividade</option><option value="ex" ${cur.camp === 'ex' ? 'selected' : ''}>Campeão (não ativo)</option></select></label>
+        <label>GPs disputados<input type="number" min="0" name="gp" value="${cur.gp || 0}"></label>
+        <label>Vitórias<input type="number" min="0" name="v" value="${cur.v || 0}"></label>
+        <label>Pole-positions<input type="number" min="0" name="p" value="${cur.p || 0}"></label>
+        <label>Pódios<input type="number" min="0" name="pod" value="${cur.pod || 0}"></label>
+        <label>Vitórias GP nacional<input type="number" min="0" name="vn" value="${cur.vn || 0}"></label>
+        <label>Poles GP nacional<input type="number" min="0" name="pn" value="${cur.pn || 0}"></label>
+        <label>Pódios GP nacional<input type="number" min="0" name="podn" value="${cur.podn || 0}"></label>
+        <label class="full">Anos dos títulos (separados por vírgula)<input name="tit" value="${esc((cur.tit || []).join(', '))}" placeholder="Ex.: 2021, 2024"></label>
+        <label class="full">Anos de vice-campeonato (separados por vírgula)<input name="vice" value="${esc((cur.vice || []).join(', '))}" placeholder="Ex.: 2020, 2023"></label>
+      </div>
+      <div class="ed-actions">
+        <button type="submit" class="btn-small ed-btn-save">💾 Salvar piloto</button>
+        <button type="button" id="edDelItem" class="btn-small ghost ed-btn-danger-txt">Excluir piloto</button>
+      </div>` : '<p class="empty">Nenhum piloto encontrado.</p>'}
+    </form>
+  </div>`;
+}
+
+function edConstrutoresHTML() {
+  const q = norm(ED.q);
+  const list = H.C.filter(c => !q || norm(c.nome + ' ' + c.nac + ' ' + c.id).includes(q))
+    .slice().sort((a, b) => (b.v || 0) - (a.v || 0) || a.nome.localeCompare(b.nome, 'pt'));
+  const cur = (ED.sel && X.C[ED.sel]) ? X.C[ED.sel] : list[0];
+  if (cur) ED.sel = cur.id;
+  const nacs = Object.keys(H.PAIS || {}).sort();
+  return `<div class="ed-split">
+    <aside class="ed-list">
+      <div class="ed-list-top">
+        <input id="edSearch" type="search" value="${esc(ED.q)}" placeholder="Filtrar construtor…">
+        <button type="button" id="edAddConstrutor" class="btn-small">+ Novo</button>
+      </div>
+      <div class="ed-items">${list.map(c => `<button type="button" class="ed-item ${cur?.id === c.id ? 'on' : ''}" data-ed-sel="${esc(c.id)}"><span>${flg(c.iso, c.nac)}${esc(c.nome)}</span><small>${c.v || 0}V · ${c.p || 0}P</small></button>`).join('')}</div>
+    </aside>
+    <form id="edForm" class="ed-form" data-kind="construtor">
+      ${cur ? `<h4>Editar construtor: <b>${esc(cur.nome)}</b> <a class="small" href="#/construtor/${esc(cur.id)}">ver página »</a></h4>
+      <input type="hidden" name="origId" value="${esc(cur.id)}">
+      <div class="ed-grid">
+        <label>Nome<input name="nome" value="${esc(cur.nome)}" required></label>
+        <label>ID (slug)<input name="id" value="${esc(cur.id)}" required></label>
+        <label>Nacionalidade<select name="nac">${nacs.map(c => `<option value="${esc(c)}" ${cur.nac === c ? 'selected' : ''}>${esc(c)} — ${esc(countryName(c))}</option>`).join('')}</select></label>
+        <label>Status de campeão<select name="camp"><option value="" ${!cur.camp ? 'selected' : ''}>Sem título</option><option value="ativo" ${cur.camp === 'ativo' ? 'selected' : ''}>Campeão em atividade</option><option value="ex" ${cur.camp === 'ex' ? 'selected' : ''}>Campeão (não ativo)</option></select></label>
+        <label>Vitórias<input type="number" min="0" name="v" value="${cur.v || 0}"></label>
+        <label>Pole-positions<input type="number" min="0" name="p" value="${cur.p || 0}"></label>
+        <label class="full">Anos dos títulos<input name="tit" value="${esc((cur.tit || []).join(', '))}"></label>
+        <label class="full">Anos de vice-campeonato<input name="vice" value="${esc((cur.vice || []).join(', '))}"></label>
+      </div>
+      <div class="ed-actions">
+        <button type="submit" class="btn-small ed-btn-save">💾 Salvar construtor</button>
+        <button type="button" id="edDelItem" class="btn-small ghost ed-btn-danger-txt">Excluir construtor</button>
+      </div>` : '<p class="empty">Nenhum construtor encontrado.</p>'}
+    </form>
+  </div>`;
+}
+
+function edTemporadasHTML() {
+  const list = H.T.slice().sort((a, b) => b.ano - a.ano);
+  const curY = (ED.sel && H.T.some(t => String(t.ano) === String(ED.sel))) ? +ED.sel : list[0]?.ano;
+  if (curY) ED.sel = String(curY);
+  const t = H.T.find(x => x.ano === curY);
+  const z = (H.Z ??= {})[curY] ??= {n: 0, src: 'corridas', d: [], c: [], r: [], vit: [], pol: [], pod: [], veq: [], peq: [], nac: []};
+  const pOpts = sel => `<option value="">—</option>` + H.P.slice().sort((a, b) => pRaw(a).localeCompare(pRaw(b), 'pt')).map(p => `<option value="${esc(p.id)}" ${sel === p.id ? 'selected' : ''}>${pName(p)} (${p.nac})</option>`).join('');
+  const cOpts = sel => `<option value="">—</option>` + H.C.slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt')).map(c => `<option value="${esc(c.id)}" ${sel === c.id ? 'selected' : ''}>${esc(c.nome)}</option>`).join('');
+  const eOpts = sel => `<option value="">—</option>` + H.E.slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt')).map(e => `<option value="${esc(e.id)}" ${sel === e.id ? 'selected' : ''}>${esc(e.nome)}</option>`).join('');
+  const gpNames = H.G.map(g => gName(g)).sort((a, b) => a.localeCompare(b, 'pt'));
+  return `<div class="ed-split">
+    <aside class="ed-list">
+      <div class="ed-list-top">
+        <input id="edNewYear" type="number" min="1950" max="2100" placeholder="Novo ano (ex. 2025)" style="width:130px">
+        <button type="button" id="edAddSeason" class="btn-small">+ Ano</button>
+      </div>
+      <div class="ed-items">${list.map(x => `<button type="button" class="ed-item ${curY === x.ano ? 'on' : ''}" data-ed-sel="${x.ano}"><span><b>${x.ano}</b></span><small>${H.Z?.[x.ano]?.r?.length || 0} GP a GP</small></button>`).join('')}</div>
+    </aside>
+    <form id="edForm" class="ed-form" data-kind="temporada">
+      ${t ? `<h4>Editar temporada <b>${t.ano}</b> <a class="small" href="#/temporada/${t.ano}">ver página »</a></h4>
+      <input type="hidden" name="ano" value="${t.ano}">
+      <div class="ed-grid">
+        <label>Nº de GPs<input type="number" min="0" name="n" value="${z.n || 0}"></label>
+        <label>Observação<input name="obs" value="${esc(z.obs || '')}" placeholder="Ex.: Cancelada após 13 GPs"></label>
+        <label>Campeão de pilotos<select name="cp">${pOpts(t.cp)}</select></label>
+        <label>Vice de pilotos<select name="vp">${pOpts(t.vp)}</select></label>
+        <label>Campeão de construtores<select name="cc">${cOpts(t.cc)}</select></label>
+        <label>Vice de construtores<select name="vc">${cOpts(t.vc)}</select></label>
+        <label>Motor campeão<select name="mot">${eOpts(t.mot)}</select></label>
+      </div>
+
+      <div class="separator"></div>
+      <h5>Classificação de <b>pilotos</b> <button type="button" class="btn-small ghost" id="edAddStandD">+ Linha</button></h5>
+      <div class="table-wrap"><table class="datatable ed-tbl" id="edTblD"><thead><tr><th>#</th><th>Piloto (ID ou nome)</th><th>Equipe</th><th>Pts</th><th></th></tr></thead><tbody>
+        ${(z.d || []).map(([id, eq, pts], i) => `<tr><td class="n">${i + 1}</td><td><input data-f="id" value="${esc(id || '')}" list="dlPilotos"></td><td><input data-f="eq" value="${esc(eq || '')}" list="dlConstrutores"></td><td><input type="number" data-f="pts" value="${pts ?? ''}" style="width:70px"></td><td><button type="button" class="ed-x" title="Remover">✕</button></td></tr>`).join('')}
+      </tbody></table></div>
+
+      <h5>Classificação de <b>construtores</b> <button type="button" class="btn-small ghost" id="edAddStandC">+ Linha</button></h5>
+      <div class="table-wrap"><table class="datatable ed-tbl" id="edTblC"><thead><tr><th>#</th><th>Nome da equipe</th><th>ID Construtor</th><th>Pts</th><th></th></tr></thead><tbody>
+        ${(z.c || []).map(([nm, cid, pts], i) => `<tr><td class="n">${i + 1}</td><td><input data-f="nm" value="${esc(nm || '')}"></td><td><input data-f="cid" value="${esc(cid || '')}" list="dlConstrutores"></td><td><input type="number" data-f="pts" value="${pts ?? ''}" style="width:70px"></td><td><button type="button" class="ed-x" title="Remover">✕</button></td></tr>`).join('')}
+      </tbody></table></div>
+
+      <h5>Corrida a <b>corrida</b> (${(z.r || []).length} etapas) <button type="button" class="btn-small ghost" id="edAddRace">+ Corrida</button></h5>
+      <div class="table-wrap"><table class="datatable ed-tbl" id="edTblR"><thead><tr><th>#</th><th>Grande Prêmio</th><th>1º Piloto</th><th>1º Eq.</th><th>2º Piloto</th><th>2º Eq.</th><th>3º Piloto</th><th>3º Eq.</th><th>Pole</th><th>Pole Eq.</th><th></th></tr></thead><tbody>
+        ${(z.r || []).map(r => `<tr>
+          <td><input type="number" data-f="r" value="${r.r || 1}" style="width:44px"></td>
+          <td><input data-f="gp" value="${esc(r.gp || '')}" list="dlGPs" style="width:115px"></td>
+          <td><input data-f="p1" value="${esc(r.pod?.[0]?.[0] || '')}" list="dlPilotos" style="width:115px"></td>
+          <td><input data-f="e1" value="${esc(r.pod?.[0]?.[1] || '')}" list="dlConstrutores" style="width:88px"></td>
+          <td><input data-f="p2" value="${esc(r.pod?.[1]?.[0] || '')}" list="dlPilotos" style="width:115px"></td>
+          <td><input data-f="e2" value="${esc(r.pod?.[1]?.[1] || '')}" list="dlConstrutores" style="width:88px"></td>
+          <td><input data-f="p3" value="${esc(r.pod?.[2]?.[0] || '')}" list="dlPilotos" style="width:115px"></td>
+          <td><input data-f="e3" value="${esc(r.pod?.[2]?.[1] || '')}" list="dlConstrutores" style="width:88px"></td>
+          <td><input data-f="pol" value="${esc(r.pole?.[0] || '')}" list="dlPilotos" style="width:115px"></td>
+          <td><input data-f="epol" value="${esc(r.pole?.[1] || '')}" list="dlConstrutores" style="width:88px"></td>
+          <td><button type="button" class="ed-x" title="Remover">✕</button></td>
+        </tr>`).join('')}
+      </tbody></table></div>
+
+      <datalist id="dlPilotos">${H.P.map(p => `<option value="${esc(p.id)}">${pName(p)}</option>`).join('')}</datalist>
+      <datalist id="dlConstrutores">${H.C.map(c => `<option value="${esc(c.id)}">${esc(c.nome)}</option>`).join('')}</datalist>
+      <datalist id="dlGPs">${gpNames.map(n => `<option value="${esc(n)}"></option>`).join('')}</datalist>
+
+      <div class="ed-actions">
+        <button type="submit" class="btn-small ed-btn-save">💾 Salvar temporada ${t.ano}</button>
+      </div>` : '<p class="empty">Selecione ou crie uma temporada.</p>'}
+    </form>
+  </div>`;
+}
+
+function edGPsHTML() {
+  const q = norm(ED.q);
+  const list = H.G.filter(g => !q || norm(g.nome + ' ' + g.id).includes(q));
+  const cur = (ED.sel && X.G[ED.sel]) ? X.G[ED.sel] : list[0];
+  if (cur) ED.sel = cur.id;
+  return `<div class="ed-split">
+    <aside class="ed-list">
+      <div class="ed-list-top">
+        <input id="edSearch" type="search" value="${esc(ED.q)}" placeholder="Filtrar GP…">
+        <button type="button" id="edAddGP" class="btn-small">+ Novo</button>
+      </div>
+      <div class="ed-items">${list.map(g => `<button type="button" class="ed-item ${cur?.id === g.id ? 'on' : ''}" data-ed-sel="${esc(g.id)}"><span>${flg(g.iso, '', g.nome)}${esc(gName(g))}</span><small>${g.n} ed.</small></button>`).join('')}</div>
+    </aside>
+    <form id="edForm" class="ed-form" data-kind="gp">
+      ${cur ? `<h4>Editar Grande Prêmio: <b>${esc(cur.nome)}</b> <a class="small" href="#/gp/${esc(cur.id)}">ver página »</a></h4>
+      <input type="hidden" name="origId" value="${esc(cur.id)}">
+      <div class="ed-grid">
+        <label>Nome completo<input name="nome" value="${esc(cur.nome)}" required></label>
+        <label>ID (slug)<input name="id" value="${esc(cur.id)}" required></label>
+        <label>ISO da bandeira (2 letras)<input name="iso" value="${esc(cur.iso || '')}" placeholder="Ex.: br, gb, it"></label>
+        <label>Nº de edições<input type="number" min="0" name="n" value="${cur.n || 0}"></label>
+        <label class="full">Vitórias por piloto (um por linha: <code>id-piloto, qtd</code>)<textarea name="vit" rows="5">${esc(fmtPairs(cur.vit))}</textarea></label>
+        <label class="full">Pole-positions por piloto (um por linha: <code>id-piloto, qtd</code>)<textarea name="pol" rows="5">${esc(fmtPairs(cur.pol))}</textarea></label>
+        <label class="full">Pole-positions por construtor (um por linha: <code>id-construtor, qtd</code>)<textarea name="polc" rows="4">${esc(fmtPairs(cur.polc))}</textarea></label>
+      </div>
+      <div class="ed-actions">
+        <button type="submit" class="btn-small ed-btn-save">💾 Salvar GP</button>
+        <button type="button" id="edDelItem" class="btn-small ghost ed-btn-danger-txt">Excluir GP</button>
+      </div>` : '<p class="empty">Nenhum GP encontrado.</p>'}
+    </form>
+  </div>`;
+}
+
+function edMotoresHTML() {
+  const list = H.E;
+  const cur = (ED.sel && X.E[ED.sel]) ? X.E[ED.sel] : list[0];
+  if (cur) ED.sel = cur.id;
+  const nacs = Object.keys(H.PAIS || {}).sort();
+  return `<div class="ed-split">
+    <aside class="ed-list">
+      <div class="ed-list-top">
+        <span class="small muted">${list.length} motores</span>
+        <button type="button" id="edAddMotor" class="btn-small">+ Novo</button>
+      </div>
+      <div class="ed-items">${list.map(e => `<button type="button" class="ed-item ${cur?.id === e.id ? 'on' : ''}" data-ed-sel="${esc(e.id)}"><span>${flg(e.iso, e.nac)}${esc(e.nome)}</span><small>${e.v || 0}V</small></button>`).join('')}</div>
+    </aside>
+    <form id="edForm" class="ed-form" data-kind="motor">
+      ${cur ? `<h4>Editar motor: <b>${esc(cur.nome)}</b> <a class="small" href="#/motor/${esc(cur.id)}">ver página »</a></h4>
+      <input type="hidden" name="origId" value="${esc(cur.id)}">
+      <div class="ed-grid">
+        <label>Nome<input name="nome" value="${esc(cur.nome)}" required></label>
+        <label>ID (slug)<input name="id" value="${esc(cur.id)}" required></label>
+        <label>Nacionalidade<select name="nac">${nacs.map(c => `<option value="${esc(c)}" ${cur.nac === c ? 'selected' : ''}>${esc(c)} — ${esc(countryName(c))}</option>`).join('')}</select></label>
+        <label>Vitórias (desde 1960)<input type="number" min="0" name="v" value="${cur.v || 0}"></label>
+        <label class="full">Anos dos títulos de construtores<input name="tit" value="${esc((cur.tit || []).join(', '))}"></label>
+      </div>
+      <div class="ed-actions">
+        <button type="submit" class="btn-small ed-btn-save">💾 Salvar motor</button>
+        <button type="button" id="edDelItem" class="btn-small ghost ed-btn-danger-txt">Excluir motor</button>
+      </div>` : '<p class="empty">Nenhum motor.</p>'}
+    </form>
+  </div>`;
+}
+
+function edRecordesHTML() {
+  const isP = ED.recKind !== 'RC';
+  const groups = isP ? H.RP : H.RC;
+  return `<div class="modebar">
+    <span>Grupo de recordes:</span>
+    <button type="button" class="btn-small ${isP ? '' : 'ghost'}" data-ed-rec="RP">Recordes de Pilotos</button>
+    <button type="button" class="btn-small ${!isP ? '' : 'ghost'}" data-ed-rec="RC">Recordes de Construtores</button>
+  </div>
+  <form id="edForm" class="ed-form" data-kind="recordes">
+    <input type="hidden" name="recKind" value="${isP ? 'RP' : 'RC'}">
+    ${groups.map(([grp, cats], gi) => `<fieldset class="ed-recgrp"><legend><b>${esc(grp)}</b></legend>
+      ${cats.map(([title, items], ci) => `<div class="ed-reccat">
+        <div class="ed-reccat-hd"><b>${esc(title)}</b></div>
+        ${items.map((it, ii) => `<div class="ed-recrow" data-gi="${gi}" data-ci="${ci}" data-ii="${ii}">
+          <input data-f="v" value="${esc(it.v || '')}" placeholder="Valor" style="width:90px">
+          <input data-f="r" value="${esc(it.r || '')}" placeholder="ID detentor" style="width:165px">
+          <input data-f="r2" value="${esc(it.r2 || '')}" placeholder="Sobre (opcional)" style="width:140px">
+          <input data-f="x" value="${esc(it.x || '')}" placeholder="Detalhe / ano" style="flex:1;min-width:120px">
+        </div>`).join('')}
+      </div>`).join('')}
+    </fieldset>`).join('')}
+    <div class="ed-actions"><button type="submit" class="btn-small ed-btn-save">💾 Salvar recordes</button></div>
+  </form>`;
+}
+
+function edNacoesHTML() {
+  const codes = Object.keys(H.PAIS || {}).sort((a, b) => countryName(a).localeCompare(countryName(b), 'pt'));
+  return `<form id="edForm" class="ed-form" data-kind="nacoes">
+    <h4>Nações e bandeiras <button type="button" class="btn-small ghost" id="edAddNac">+ Nova nação</button></h4>
+    <div class="table-wrap"><table class="datatable ed-tbl" id="edTblNac"><thead><tr><th>Código (3 letras)</th><th>Nome do país</th><th>ISO bandeira (2 letras)</th><th>Prévia</th><th></th></tr></thead><tbody>
+      ${codes.map(c => `<tr><td><input data-f="code" value="${esc(c)}" style="width:76px;text-transform:uppercase"></td><td><input data-f="name" value="${esc(H.PAIS[c] || '')}"></td><td><input data-f="iso" value="${esc(H.ISO?.[c] || '')}" style="width:64px"></td><td class="c">${flg(H.ISO?.[c], c)}</td><td><button type="button" class="ed-x" title="Remover">✕</button></td></tr>`).join('')}
+    </tbody></table></div>
+    <div class="ed-actions"><button type="submit" class="btn-small ed-btn-save">💾 Salvar nações</button></div>
+  </form>`;
+}
+
+function edArquivoHTML() {
+  if (!D) return '<p class="empty">O arquivo <code>data/docs.json</code> não foi carregado. Importe-o no botão acima para editar o Arquivo.</p>';
+  const sub = ED.arqSub || 'hist';
+  const subBar = `<div class="modebar">
+    <span>Seção do Arquivo:</span>
+    <button type="button" class="btn-small ${sub === 'hist' ? '' : 'ghost'}" data-ed-arq="hist">História das temporadas</button>
+    <button type="button" class="btn-small ${sub === 'fia' ? '' : 'ghost'}" data-ed-arq="fia">Corpo técnico da FIA</button>
+  </div>`;
+  if (sub === 'fia') {
+    return subBar + `<form id="edForm" class="ed-form" data-kind="arq-fia">
+      <h4>Corpo técnico da FIA <button type="button" class="btn-small ghost" id="edAddFia">+ Cargo</button></h4>
+      <div class="table-wrap"><table class="datatable ed-tbl" id="edTblFia"><thead><tr><th>Cargo</th><th>Nome</th><th>Período</th><th></th></tr></thead><tbody>
+        ${(D.fia || []).map(f => `<tr><td><input data-f="cargo" value="${esc(f.cargo || '')}"></td><td><input data-f="n" value="${esc(f.n || '')}"></td><td><input data-f="a" value="${esc(f.a || '')}" style="width:110px"></td><td><button type="button" class="ed-x">✕</button></td></tr>`).join('')}
+      </tbody></table></div>
+      <div class="ed-actions"><button type="submit" class="btn-small ed-btn-save">💾 Salvar FIA</button></div>
+    </form>`;
+  }
+  const ys = Object.keys(D.hist || {}).map(Number).sort((a, b) => b - a);
+  const cy = (ED.sel && D.hist?.[ED.sel]) ? +ED.sel : ys[0];
+  if (cy) ED.sel = String(cy);
+  const h = D.hist?.[cy] || {t: '', cal: []};
+  return subBar + `<div class="ed-split">
+    <aside class="ed-list"><div class="ed-items">${ys.map(y => `<button type="button" class="ed-item ${cy === y ? 'on' : ''}" data-ed-sel="${y}"><span><b>${y}</b></span><small>${D.hist[y]?.cal?.length || 0} GPs</small></button>`).join('')}</div></aside>
+    <form id="edForm" class="ed-form" data-kind="arq-hist">
+      <h4>História da temporada <b>${cy}</b></h4>
+      <input type="hidden" name="ano" value="${cy}">
+      <div class="ed-grid">
+        <label class="full">Texto / Resumo da temporada<textarea name="t" rows="7">${esc(h.t || '')}</textarea></label>
+        <label class="full">Calendário (um GP por linha)<textarea name="cal" rows="8">${esc((h.cal || []).join('\n'))}</textarea></label>
+      </div>
+      <div class="ed-actions"><button type="submit" class="btn-small ed-btn-save">💾 Salvar história ${cy}</button></div>
+    </form>
+  </div>`;
+}
+
+function edFontesHTML() {
+  const list = H.meta?.fontes || [];
+  return `<form id="edForm" class="ed-form" data-kind="fontes">
+    <h4>Documentos e fontes do almanaque <button type="button" class="btn-small ghost" id="edAddFonte">+ Fonte</button></h4>
+    <div class="table-wrap"><table class="datatable ed-tbl" id="edTblFontes"><thead><tr><th>Conteúdo</th><th>Arquivo</th><th>Referência</th><th></th></tr></thead><tbody>
+      ${list.map(([a, b, c]) => `<tr><td><input data-f="a" value="${esc(a || '')}"></td><td><input data-f="b" value="${esc(b || '')}"></td><td><input data-f="c" value="${esc(c || '')}"></td><td><button type="button" class="ed-x">✕</button></td></tr>`).join('')}
+    </tbody></table></div>
+    <div class="ed-actions"><button type="submit" class="btn-small ed-btn-save">💾 Salvar fontes</button></div>
+  </form>`;
+}
+
+function edJsonHTML() {
+  const tgt = ED.jsonTarget === 'D' && D ? 'D' : 'H';
+  const obj = tgt === 'D' ? D : H;
+  return `<div class="modebar">
+    <span>Base JSON:</span>
+    <button type="button" class="btn-small ${tgt === 'H' ? '' : 'ghost'}" data-ed-json="H">historia.json</button>
+    ${D ? `<button type="button" class="btn-small ${tgt === 'D' ? '' : 'ghost'}" data-ed-json="D">docs.json</button>` : ''}
+    <span class="muted small">Edite qualquer campo diretamente em JSON válido e clique em Salvar.</span>
+  </div>
+  <form id="edForm" class="ed-form" data-kind="json">
+    <input type="hidden" name="target" value="${tgt}">
+    <textarea name="raw" class="ed-json" rows="20" spellcheck="false">${esc(JSON.stringify(obj, null, 2))}</textarea>
+    <div class="ed-actions"><button type="submit" class="btn-small ed-btn-save">💾 Validar e salvar JSON</button></div>
+  </form>`;
+}
+
+function saveEditorForm(form) {
+  if (!form) return;
+  const kind = form.dataset.kind;
+  const fd = new FormData(form);
+  if (kind === 'piloto') {
+    const origId = fd.get('origId');
+    const p = H.P.find(x => x.id === origId); if (!p) return;
+    const newId = slugify(fd.get('id') || `${fd.get('s')}-${fd.get('n')}`);
+    p.id = newId; p.n = String(fd.get('n') || '').trim(); p.s = String(fd.get('s') || '').trim().toUpperCase();
+    p.nac = String(fd.get('nac') || '').trim().toUpperCase(); p.iso = H.ISO?.[p.nac] || p.iso || '';
+    const camp = String(fd.get('camp') || '');
+    if (camp) p.camp = camp; else delete p.camp;
+    for (const k of ['gp', 'v', 'p', 'pod', 'vn', 'pn', 'podn']) {
+      const val = parseIntOr0(fd.get(k));
+      if (val) p[k] = val; else delete p[k];
+    }
+    const tit = parseYrs(fd.get('tit')); if (tit.length) p.tit = tit; else delete p.tit;
+    const vice = parseYrs(fd.get('vice')); if (vice.length) p.vice = vice; else delete p.vice;
+    ED.sel = p.id;
+    edPersist('H', `Piloto ${pRaw(p)} salvo!`);
+    route();
+  } else if (kind === 'construtor') {
+    const c = H.C.find(x => x.id === fd.get('origId')); if (!c) return;
+    c.id = slugify(fd.get('id') || fd.get('nome'));
+    c.nome = String(fd.get('nome') || '').trim().toUpperCase();
+    c.nac = String(fd.get('nac') || '').trim().toUpperCase(); c.iso = H.ISO?.[c.nac] || c.iso || '';
+    const camp = String(fd.get('camp') || ''); if (camp) c.camp = camp; else delete c.camp;
+    for (const k of ['v', 'p']) { const val = parseIntOr0(fd.get(k)); if (val) c[k] = val; else delete c[k]; }
+    const tit = parseYrs(fd.get('tit')); if (tit.length) c.tit = tit; else delete c.tit;
+    const vice = parseYrs(fd.get('vice')); if (vice.length) c.vice = vice; else delete c.vice;
+    ED.sel = c.id;
+    edPersist('H', `Construtor ${c.nome} salvo!`);
+    route();
+  } else if (kind === 'temporada') {
+    const ano = +fd.get('ano');
+    const t = H.T.find(x => x.ano === ano); if (!t) return;
+    t.cp = String(fd.get('cp') || '') || null;
+    t.vp = String(fd.get('vp') || '') || null;
+    t.cc = String(fd.get('cc') || '') || null;
+    t.vc = String(fd.get('vc') || '') || null;
+    t.mot = String(fd.get('mot') || '') || null;
+    const z = (H.Z ??= {})[ano] ??= {src: 'corridas'};
+    z.n = parseIntOr0(fd.get('n'));
+    const obs = String(fd.get('obs') || '').trim(); if (obs) z.obs = obs; else delete z.obs;
+    z.d = $$('#edTblD tbody tr').map(tr => {
+      const id = tr.querySelector('[data-f="id"]').value.trim();
+      const eq = tr.querySelector('[data-f="eq"]').value.trim();
+      const ptsRaw = tr.querySelector('[data-f="pts"]').value.trim();
+      return id ? [id, eq, ptsRaw === '' ? null : Number(ptsRaw)] : null;
+    }).filter(Boolean);
+    z.c = $$('#edTblC tbody tr').map(tr => {
+      const nm = tr.querySelector('[data-f="nm"]').value.trim();
+      const cid = tr.querySelector('[data-f="cid"]').value.trim() || null;
+      const ptsRaw = tr.querySelector('[data-f="pts"]').value.trim();
+      return nm ? [nm, cid, ptsRaw === '' ? null : Number(ptsRaw)] : null;
+    }).filter(Boolean);
+    z.r = $$('#edTblR tbody tr').map((tr, i) => {
+      const gp = tr.querySelector('[data-f="gp"]').value.trim();
+      if (!gp) return null;
+      const rv = parseInt(tr.querySelector('[data-f="r"]').value, 10) || (i + 1);
+      const pod = [1, 2, 3].map(k => {
+        const p = tr.querySelector(`[data-f="p${k}"]`).value.trim();
+        const e = tr.querySelector(`[data-f="e${k}"]`).value.trim();
+        return p ? [p, e] : null;
+      }).filter(Boolean);
+      const pol = tr.querySelector('[data-f="pol"]').value.trim();
+      const epol = tr.querySelector('[data-f="epol"]').value.trim();
+      return {r: rv, gp, pod, pole: pol ? [pol, epol] : null};
+    }).filter(Boolean);
+    if (z.r.length) z.src = 'corridas';
+    edPersist('H', `Temporada ${ano} salva e índices recalculados!`);
+    route();
+  } else if (kind === 'gp') {
+    const g = H.G.find(x => x.id === fd.get('origId')); if (!g) return;
+    g.id = slugify(fd.get('id') || fd.get('nome'));
+    g.nome = String(fd.get('nome') || '').trim();
+    g.iso = String(fd.get('iso') || '').trim().toLowerCase();
+    g.n = parseIntOr0(fd.get('n'));
+    g.vit = parsePairs(fd.get('vit'));
+    g.pol = parsePairs(fd.get('pol'));
+    g.polc = parsePairs(fd.get('polc'));
+    ED.sel = g.id;
+    edPersist('H', `${g.nome} salvo!`);
+    route();
+  } else if (kind === 'motor') {
+    const e = H.E.find(x => x.id === fd.get('origId')); if (!e) return;
+    e.id = slugify(fd.get('id') || fd.get('nome'));
+    e.nome = String(fd.get('nome') || '').trim().toUpperCase();
+    e.nac = String(fd.get('nac') || '').trim().toUpperCase(); e.iso = H.ISO?.[e.nac] || e.iso || '';
+    e.v = parseIntOr0(fd.get('v'));
+    e.tit = parseYrs(fd.get('tit'));
+    ED.sel = e.id;
+    edPersist('H', `Motor ${e.nome} salvo!`);
+    route();
+  } else if (kind === 'recordes') {
+    const list = fd.get('recKind') === 'RC' ? H.RC : H.RP;
+    $$('.ed-recrow', form).forEach(row => {
+      const it = list[+row.dataset.gi]?.[1]?.[+row.dataset.ci]?.[1]?.[+row.dataset.ii];
+      if (!it) return;
+      it.v = row.querySelector('[data-f="v"]').value.trim();
+      it.r = row.querySelector('[data-f="r"]').value.trim();
+      const r2 = row.querySelector('[data-f="r2"]').value.trim();
+      const x = row.querySelector('[data-f="x"]').value.trim();
+      if (r2) it.r2 = r2; else delete it.r2;
+      if (x) it.x = x; else delete it.x;
+    });
+    edPersist('H', 'Recordes salvos!');
+  } else if (kind === 'nacoes') {
+    const pais = {}, iso = {};
+    $$('#edTblNac tbody tr').forEach(tr => {
+      const code = tr.querySelector('[data-f="code"]').value.trim().toUpperCase();
+      const name = tr.querySelector('[data-f="name"]').value.trim();
+      const ic = tr.querySelector('[data-f="iso"]').value.trim().toLowerCase();
+      if (code && name) { pais[code] = name; if (ic) iso[code] = ic; }
+    });
+    H.PAIS = pais; H.ISO = iso;
+    edPersist('H', 'Nações salvas!');
+    route();
+  } else if (kind === 'arq-hist' && D) {
+    const ano = +fd.get('ano');
+    (D.hist ??= {})[ano] = {
+      t: String(fd.get('t') || '').trim(),
+      cal: String(fd.get('cal') || '').split('\n').map(x => x.trim()).filter(Boolean)
+    };
+    edPersist('D', `História de ${ano} salva!`);
+  } else if (kind === 'arq-fia' && D) {
+    D.fia = $$('#edTblFia tbody tr').map(tr => {
+      const cargo = tr.querySelector('[data-f="cargo"]').value.trim();
+      const n = tr.querySelector('[data-f="n"]').value.trim();
+      const a = tr.querySelector('[data-f="a"]').value.trim();
+      return cargo || n ? {cargo, n, a} : null;
+    }).filter(Boolean);
+    edPersist('D', 'Corpo técnico da FIA salvo!');
+  } else if (kind === 'fontes') {
+    (H.meta ??= {}).fontes = $$('#edTblFontes tbody tr').map(tr => {
+      const a = tr.querySelector('[data-f="a"]').value.trim();
+      const b = tr.querySelector('[data-f="b"]').value.trim();
+      const c = tr.querySelector('[data-f="c"]').value.trim();
+      return a || b ? [a, b, c] : null;
+    }).filter(Boolean);
+    edPersist('H', 'Fontes salvas!');
+  } else if (kind === 'json') {
+    try {
+      const parsed = JSON.parse(String(fd.get('raw') || ''));
+      if (fd.get('target') === 'D') { D = parsed; edPersist('D', 'docs.json atualizado!'); }
+      else { H = parsed; edPersist('H', 'historia.json atualizado!'); }
+      route();
+    } catch (err) {
+      edToast('JSON inválido: ' + err.message, true);
+    }
+  }
+}
+
+function bindEditor() {
+  const form = $('#edForm');
+  if (form) form.addEventListener('submit', e => { e.preventDefault(); saveEditorForm(form); });
+  $('#edSaveBtn')?.addEventListener('click', () => { if (form) saveEditorForm(form); else edPersist('H'); });
+  $('#edDlH')?.addEventListener('click', () => edDownload(H, 'historia.json'));
+  $('#edDlD')?.addEventListener('click', () => D && edDownload(D, 'docs.json'));
+  $('#edImportFile')?.addEventListener('change', async e => {
+    const f = e.target.files?.[0]; if (!f) return;
+    try {
+      const obj = JSON.parse(await f.text());
+      if (obj.P && obj.C && obj.G && obj.T) { H = obj; edPersist('H', 'historia.json importado!'); route(); }
+      else if (obj.hist || obj.fichas || obj.reg) { D = obj; edPersist('D', 'docs.json importado!'); route(); }
+      else edToast('Formato JSON não reconhecido como historia.json ou docs.json.', true);
+    } catch (err) { edToast('Erro ao ler JSON: ' + err.message, true); }
+  });
+  $('#edResetBtn')?.addEventListener('click', () => { const box = $('#edResetConfirm'); if (box) box.hidden = !box.hidden; });
+  $('#edResetNo')?.addEventListener('click', () => { const box = $('#edResetConfirm'); if (box) box.hidden = true; });
+  $('#edResetYes')?.addEventListener('click', () => {
+    store.del('sff1.edit.H'); store.del('sff1.edit.D');
+    X.dirtyH = false; X.dirtyD = false;
+    if (X.origD) D = JSON.parse(X.origD);
+    if (X.origH) index(JSON.parse(X.origH));
+    edToast('Dados originais restaurados!');
+    route();
+  });
+
+  $('#edSearch')?.addEventListener('input', e => { ED.q = e.target.value; route(); const inp = $('#edSearch'); if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); } });
+  $$('[data-ed-sel]').forEach(b => b.addEventListener('click', () => { ED.sel = b.dataset.edSel; route(); }));
+  $$('[data-ed-rec]').forEach(b => b.addEventListener('click', () => { ED.recKind = b.dataset.edRec; route(); }));
+  $$('[data-ed-arq]').forEach(b => b.addEventListener('click', () => { ED.arqSub = b.dataset.edArq; ED.sel = null; route(); }));
+  $$('[data-ed-json]').forEach(b => b.addEventListener('click', () => { ED.jsonTarget = b.dataset.edJson; route(); }));
+
+  $('#edAddPiloto')?.addEventListener('click', () => {
+    const id = 'novo-piloto-' + (H.P.length + 1);
+    H.P.push({id, n: 'Novo', s: 'PILOTO', nac: 'BRA', iso: H.ISO?.BRA || 'br', gp: 0});
+    index(H); ED.sel = id; ED.q = ''; route();
+  });
+  $('#edAddConstrutor')?.addEventListener('click', () => {
+    const id = 'novo-construtor-' + (H.C.length + 1);
+    H.C.push({id, nome: 'NOVO CONSTRUTOR', nac: 'ITA', iso: H.ISO?.ITA || 'it', v: 0, p: 0});
+    index(H); ED.sel = id; ED.q = ''; route();
+  });
+  $('#edAddGP')?.addEventListener('click', () => {
+    const id = 'novo-gp-' + (H.G.length + 1);
+    H.G.push({id, nome: 'GP Novo', iso: 'br', n: 0, vit: [], pol: [], polc: []});
+    index(H); ED.sel = id; ED.q = ''; route();
+  });
+  $('#edAddMotor')?.addEventListener('click', () => {
+    const id = 'novo-motor-' + (H.E.length + 1);
+    H.E.push({id, nome: 'NOVO MOTOR', nac: 'JAP', iso: H.ISO?.JAP || 'jp', v: 0, tit: []});
+    index(H); ED.sel = id; route();
+  });
+  $('#edAddSeason')?.addEventListener('click', () => {
+    const y = parseInt($('#edNewYear')?.value, 10) || (X.lastYear.ano + 1);
+    if (!H.T.some(t => t.ano === y)) {
+      H.T.push({ano: y, cp: null, vp: null, cc: null, vc: null, mot: null});
+      H.T.sort((a, b) => a.ano - b.ano);
+      (H.Z ??= {})[y] = {n: 0, src: 'corridas', d: [], c: [], r: [], vit: [], pol: [], pod: [], veq: [], peq: [], nac: []};
+      index(H);
+    }
+    ED.sel = String(y); route();
+  });
+
+  // Deletar item com confirmação inline (sem confirm())
+  $('#edDelItem')?.addEventListener('click', e => {
+    const btn = e.currentTarget;
+    if (!btn.dataset.armed) { btn.dataset.armed = '1'; btn.textContent = 'Clique de novo para confirmar exclusão'; return; }
+    const kind = form.dataset.kind;
+    const origId = form.querySelector('[name="origId"]')?.value;
+    if (kind === 'piloto') H.P = H.P.filter(x => x.id !== origId);
+    else if (kind === 'construtor') H.C = H.C.filter(x => x.id !== origId);
+    else if (kind === 'gp') H.G = H.G.filter(x => x.id !== origId);
+    else if (kind === 'motor') H.E = H.E.filter(x => x.id !== origId);
+    ED.sel = null;
+    edPersist('H', 'Registro excluído e salvo!');
+    route();
+  });
+
+  // Botões de adicionar/remover linhas nas tabelas dinâmicas
+  const wireRowDel = root => $$('.ed-x', root).forEach(b => { if (!b._w) { b._w = 1; b.addEventListener('click', () => b.closest('tr')?.remove()); } });
+  wireRowDel($('#content'));
+  const appendRow = (tblId, html) => {
+    const tb = $(`#${tblId} tbody`); if (!tb) return;
+    tb.insertAdjacentHTML('beforeend', html);
+    wireRowDel(tb);
+  };
+  $('#edAddStandD')?.addEventListener('click', () => appendRow('edTblD', `<tr><td class="n">${$$('#edTblD tbody tr').length + 1}</td><td><input data-f="id" list="dlPilotos"></td><td><input data-f="eq" list="dlConstrutores"></td><td><input type="number" data-f="pts" style="width:70px"></td><td><button type="button" class="ed-x">✕</button></td></tr>`));
+  $('#edAddStandC')?.addEventListener('click', () => appendRow('edTblC', `<tr><td class="n">${$$('#edTblC tbody tr').length + 1}</td><td><input data-f="nm"></td><td><input data-f="cid" list="dlConstrutores"></td><td><input type="number" data-f="pts" style="width:70px"></td><td><button type="button" class="ed-x">✕</button></td></tr>`));
+  $('#edAddRace')?.addEventListener('click', () => {
+    const n = $$('#edTblR tbody tr').length + 1;
+    appendRow('edTblR', `<tr><td><input type="number" data-f="r" value="${n}" style="width:44px"></td><td><input data-f="gp" list="dlGPs" style="width:115px"></td><td><input data-f="p1" list="dlPilotos" style="width:115px"></td><td><input data-f="e1" list="dlConstrutores" style="width:88px"></td><td><input data-f="p2" list="dlPilotos" style="width:115px"></td><td><input data-f="e2" list="dlConstrutores" style="width:88px"></td><td><input data-f="p3" list="dlPilotos" style="width:115px"></td><td><input data-f="e3" list="dlConstrutores" style="width:88px"></td><td><input data-f="pol" list="dlPilotos" style="width:115px"></td><td><input data-f="epol" list="dlConstrutores" style="width:88px"></td><td><button type="button" class="ed-x">✕</button></td></tr>`);
+  });
+  $('#edAddNac')?.addEventListener('click', () => appendRow('edTblNac', `<tr><td><input data-f="code" style="width:76px;text-transform:uppercase"></td><td><input data-f="name"></td><td><input data-f="iso" style="width:64px"></td><td class="c">—</td><td><button type="button" class="ed-x">✕</button></td></tr>`));
+  $('#edAddFia')?.addEventListener('click', () => appendRow('edTblFia', `<tr><td><input data-f="cargo"></td><td><input data-f="n"></td><td><input data-f="a" style="width:110px"></td><td><button type="button" class="ed-x">✕</button></td></tr>`));
+  $('#edAddFonte')?.addEventListener('click', () => appendRow('edTblFontes', `<tr><td><input data-f="a"></td><td><input data-f="b"></td><td><input data-f="c"></td><td><button type="button" class="ed-x">✕</button></td></tr>`));
+}
+
 function notFound() { setChrome('Página não encontrada', null, null, ''); return `<div class="empty">Nada por aqui. <a href="#/">Voltar ao início</a></div>`; }
 
 /* ---------------- ROTEADOR ---------------- */
@@ -1457,6 +2141,7 @@ function route() {
     case 'temporadas': html = pageTemporadas(a); break;
     case 'temporada': html = (H.Z?.[a] || !D?.hist[a]) ? pageTemporada(a) : pageTemporadaDoc(a); break;
     case 'corrida': html = pageCorrida(a, b); break;
+    case 'editor': html = pageEditor(a, b); break;
     case 'campeoes': html = pageCampeoes(); break;
     case 'recordes-temporada': html = pageRecordesTemporada(); break;
     case 'gps': html = pageGPs(a); break;
@@ -1501,6 +2186,7 @@ function bindPage() {
     store.set('sff1.natMode', btn.dataset.natMode);
     route();
   }));
+  if ($('#edSaveBtn')) bindEditor();
   const sel = $('#natCountrySel');
   if (sel) sel.addEventListener('change', () => {
     location.hash = sel.value ? `#/paises-temporada/pais/${encodeURIComponent(sel.value)}` : '#/paises-temporada';
@@ -1548,9 +2234,17 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('#content').innerHTML = '<div class="skel" style="width:60%"></div><div class="skel"></div><div class="skel" style="width:80%"></div>';
   try {
     const [r, rd] = await Promise.all([fetch('data/historia.json', {cache: 'no-cache'}), fetch('data/docs.json', {cache: 'no-cache'}).catch(() => null)]);
-    const hData = await r.json();
-    try { if (rd && rd.ok) D = await rd.json(); } catch (e) { D = null; }
-    index(hData);
+    const hRaw = await r.json();
+    X.origH = JSON.stringify(hRaw);
+    let dRaw = null;
+    try { if (rd && rd.ok) dRaw = await rd.json(); } catch (e) { dRaw = null; }
+    X.origD = dRaw ? JSON.stringify(dRaw) : null;
+    const savedH = store.get('sff1.edit.H', null);
+    const savedD = store.get('sff1.edit.D', null);
+    D = savedD || dRaw;
+    X.dirtyH = Boolean(savedH);
+    X.dirtyD = Boolean(savedD);
+    index(savedH || hRaw);
     $('#leagueSeason').textContent = `1950–${X.lastYear.ano}`;
     $('#leagueUpdated').textContent = `${H.P.length} pilotos · ${H.G.length} GPs`;
     route();
