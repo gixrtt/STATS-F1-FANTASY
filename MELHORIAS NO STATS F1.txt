@@ -1,0 +1,30 @@
+BASEADO NOS DOCUMENTOS, COLOQUE CORRIDA A CORRIDA OS SEGUINTES ANOS: 2022,2021,2020,2019,2015,2011,2010,2006,2002,2001,1999,1998,1996,1994,1993,1992,1991,1989,1988,1987,1985,1983,1981,1979,1977,
+1975, 1974,1972,1971,1970,1967,1965,1962,1961,1959,1958
+
+Nas Divergências entre as fichas e o restante do site, prevalece a do site, corrija todas para ficarem iguais as do site
+Os números do site vêm das folhas de estatísticas e dos resultados GP a GP; quando a ficha diverge, o site mantém esses valores e registra a diferença aqui.
+
+1959 · Ferrari: Zenen STRANDSMOORT aparece em 12º na ficha da equipe; a classificação da temporada traz 6º.
+1959 · Ferrari: Louis CHIRON aparece em 10º na ficha da equipe; a classificação da temporada não o coloca no top 10.
+1987 · Ferrari: Alexander WURZ aparece em 3º na ficha da equipe; a classificação da temporada traz 7º.
+1987 · Ferrari: Harry COMAN aparece em 7º na ficha da equipe; a classificação da temporada traz 3º.
+1999 · Ferrari: Ian STANON aparece em 10º na ficha da equipe; a classificação da temporada não o coloca no top 10.
+1999 · Ferrari: Mario MARCHETTI aparece em 11º na ficha da equipe; a classificação da temporada traz 10º.
+1995 · Aston Martin: Nathan JANET aparece em 5º na ficha da equipe; a classificação da temporada traz 6º.
+1995 · Aston Martin: Jan ASTEN aparece em 6º na ficha da equipe; a classificação da temporada traz 5º.
+Aston Martin: a ficha informa 152 vitórias; o site conta 154 pelos resultados GP a GP.
+Aston Martin: a ficha informa 157 poles; o site conta 159 pelos resultados GP a GP.
+Lamborghini: a ficha informa 92 vitórias; o site conta 93 pelos resultados GP a GP.
+Lamborghini: a ficha informa 45 poles; o site conta 44 pelos resultados GP a GP.
+1973 · McLaren: Edmond NORDERIC aparece em 7º na ficha da equipe; a classificação da temporada não o coloca no top 10.
+1973 · McLaren: Gio TOTTI aparece em 12º na ficha da equipe; a classificação da temporada traz 7º.
+1979 · McLaren: equipe em 6º na ficha; a classificação de construtores traz 4º.
+1985 · McLaren: Daniel SANNEN aparece em 8º na ficha da equipe; a classificação da temporada traz 9º.
+1985 · McLaren: Marcelo DAMATTA aparece em 9º na ficha da equipe; a classificação da temporada traz 8º.
+2023 · McLaren: equipe em 7º na ficha; a classificação de construtores traz 6º.
+McLaren: a ficha informa 100 poles; o site conta 101 pelos resultados GP a GP.
+McLaren: o cabeçalho da ficha informa 4 títulos de pilotos, mas a própria lista ano a ano mostra 5.
+McLaren: o modelo MR25-Q aparece como 2024 na ficha; foi considerado 2025.
+
+
+COLOQUE BANDEIRAS DIAGONAIS NA FICHA DE CADA PILOTO DE SEUS RESPECTIVOS PAÍSES

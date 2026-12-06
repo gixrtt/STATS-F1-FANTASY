@@ -591,3 +591,8 @@ tr.champrow td{background:rgba(201,151,0,.09)}
   .ed-list{max-height:220px}
   .ed-grid{grid-template-columns:1fr 1fr}
 }
+
+/* bandeira diagonal na ficha do piloto (estilo STATS F1) */
+.pic-hero{position:relative;display:inline-flex;align-items:flex-end;justify-content:center;padding:24px 12px 2px 34px;min-height:124px}
+.pic-hero .badge.lg{position:relative;z-index:2;box-shadow:0 4px 12px rgba(0,0,0,.28)}
+.pic-flag{position:absolute;top:4px;left:4px;width:132px;height:auto;z-index:1;transform:rotate(-13deg) skewX(-8deg);border:1px solid rgba(0,0,0,.18);box-shadow:0 3px 10px rgba(0,0,0,.18);border-radius:2px;pointer-events:none}

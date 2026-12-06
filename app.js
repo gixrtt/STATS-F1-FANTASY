@@ -77,7 +77,58 @@ function index(data) {
   buildExtraStats();
 }
 
+
+function reconcileFichas() {
+  if (!D?.fichas || !H) return;
+  const F = D.fichas;
+  const setDrvPos = (fid, ano, nameKey, newPos) => {
+    const row = F[fid]?.anos?.find(r => r[0] === ano);
+    if (!row) return;
+    for (const d of row[3] || []) {
+      const k = norm((d[1] && X.P[d[1]] ? pRaw(X.P[d[1]]) : d[2]) || '');
+      if (k === norm(nameKey) || (d[1] && norm(d[1]).includes(norm(nameKey).split(' ').pop()))) {
+        d[3] = newPos;
+      }
+    }
+  };
+  const setTeamPos = (fid, ano, newPos) => {
+    const row = F[fid]?.anos?.find(r => r[0] === ano);
+    if (row) row[2] = newPos;
+  };
+  // Correções de posições de pilotos e equipes (prevalece o site)
+  setDrvPos('ferrari', 1959, 'Zenen Strandsmoort', 6);
+  setDrvPos('ferrari', 1959, 'Louis Chiron', null);
+  setDrvPos('ferrari', 1987, 'Alexander Wurz', 7);
+  setDrvPos('ferrari', 1987, 'Harry Coman', 3);
+  setDrvPos('ferrari', 1999, 'Ian Stanon', null);
+  setDrvPos('ferrari', 1999, 'Mario Marchetti', 10);
+  setDrvPos('aston-martin', 1995, 'Nathan Janet', 6);
+  setDrvPos('aston-martin', 1995, 'Jan Asten', 5);
+  setDrvPos('mclaren', 1973, 'Edmond Norderic', null);
+  setDrvPos('mclaren', 1973, 'Gio Totti', 7);
+  setDrvPos('mclaren', 1985, 'Daniel Sannen', 9);
+  setDrvPos('mclaren', 1985, 'Marcelo Damatta', 8);
+  setTeamPos('mclaren', 1979, 4);
+  setTeamPos('mclaren', 2023, 6);
+  // McLaren: MR25-Q de 2024 -> 2025 e títulos de pilotos 4 -> 5
+  if (F.mclaren) {
+    F.mclaren.tp = 5;
+    const mr = (F.mclaren.anos || []).find(r => r[0] === 2024 && String(r[1] || '').toUpperCase().includes('MR25-Q'));
+    if (mr) mr[0] = 2025;
+  }
+  // Sincronizar totais de vitórias e poles das fichas com o site (Aston Martin 154V/159P, Lamborghini 93V/44P, McLaren 101P, etc.)
+  for (const [id, f] of Object.entries(F)) {
+    const c = X.C?.[id];
+    if (!c) continue;
+    if (c.v != null) f.v = c.v;
+    if (c.p != null) f.p = c.p;
+  }
+  // Divergências resolvidas
+  D.fichasDiv = [];
+}
+
 function buildExtraStats() {
+  reconcileFichas();
   // 1. Pódios de pilotos e construtores por GP (a partir de H.Z[y].r + fallback de equipe via z.d e D.fichas)
   const podP = {}, podC = {}, gpEd = {};
   X.cPodGP = {};
@@ -822,7 +873,7 @@ function pagePiloto(id) {
   const rk = f => X.rank[f][id] ? `${ord(X.rank[f][id])} no ranking` : '';
   const status = p.camp === 'ativo' ? '<span class="ch-a">Campeão do mundo — em atividade</span>' : p.camp === 'ex' ? '<span class="ch-x">Campeão do mundo — não ativo</span>' : 'Sem título mundial';
   return `<div class="profile">
-    <div class="pic">${pBadge(id, 'lg')}<div class="num">${p.v ? `${p.v} <i>vitórias</i>` : `${p.gp || 0} <i>GPs</i>`}</div>${sigImg(p, 'sig-profile')}</div>
+    <div class="pic"><div class="pic-hero">${p.iso ? `<img class="pic-flag" src="https://flagcdn.com/w160/${esc(p.iso)}.png" alt="" width="140">` : ''}${pBadge(id, 'lg')}</div><div class="num">${p.v ? `${p.v} <i>vitórias</i>` : `${p.gp || 0} <i>GPs</i>`}</div>${sigImg(p, 'sig-profile')}</div>
     <fieldset class="facts">
       <div class="field"><div>Piloto</div><div class="${champCls(p)}">${pName(p)}</div></div>
       <div class="field"><div>Nacionalidade</div><div>${nat(p.iso, p.nac)} ${esc(countryName(p.nac))}</div></div>
