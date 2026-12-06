@@ -483,3 +483,9 @@ tr.champrow td{background:rgba(201,151,0,.09)}
 .natpill .flg{margin-right:0;width:16px;height:11px}
 .natpill b{font-family:var(--font-mono);color:var(--link)}
 .natpill:hover b{color:var(--ice)}
+
+/* assinaturas dos campeões mundiais (estilo STATS F1) */
+.sigcell{padding:2px 8px!important;min-width:120px}
+.sig{height:30px;max-width:130px;width:auto;display:inline-block;vertical-align:middle;object-fit:contain}
+.sig-profile{display:block;margin:10px auto 0;max-width:165px;max-height:52px;width:auto;height:auto;object-fit:contain}
+[data-theme="dark"] .sig,[data-theme="dark"] .sig-profile{filter:invert(1) brightness(1.15)}
