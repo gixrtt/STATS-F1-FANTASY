@@ -182,6 +182,106 @@ function buildExtraStats() {
     X.natSeason.all[y] = summarize(mAll);
     X.natSeason.top10[y] = summarize(mTop);
   }
+
+  // 3. Índice cronológico de corridas (#/corrida/:ano/:r) e marcos ("Você sabia?")
+  X.races = [];
+  X.raceMap = {};
+  X.gpEditions = {};
+  const zYears = Object.keys(H.Z || {}).map(Number).filter(Boolean).sort((a, b) => a - b);
+  const pWinC = {}, pPolC = {}, pPodC = {}, pGpWinC = {};
+  const cWinC = {}, cPolC = {}, cPodC = {};
+  const nWinC = {}, nPolC = {};
+  const gpSeqC = {};
+  let seq = 0;
+  for (const y of zYears) {
+    const z = H.Z[y];
+    if (!z?.r?.length) continue;
+    const drvTeam = {...(fichaByYear[y]?.drvTeam || {})};
+    for (const [id, eq] of z.d || []) {
+      if (eq) {
+        drvTeam[id] = eq;
+        if (X.P[id]) drvTeam[norm(pRaw(X.P[id]))] = eq;
+      }
+    }
+    const sortedR = z.r.slice().sort((a, b) => (a.r || 0) - (b.r || 0));
+    for (const r of sortedR) {
+      seq++;
+      const gid = resolveGP(r.gp);
+      if (gid) gpSeqC[gid] = (gpSeqC[gid] || 0) + 1;
+      const pod = [0, 1, 2].map(k => {
+        const slot = r.pod?.[k];
+        if (!slot || !slot[0]) return null;
+        const pid = slot[0];
+        const eq = slot[1] || drvTeam[pid] || drvTeam[norm(pid)] || (X.P[pid] ? drvTeam[norm(pRaw(X.P[pid]))] : '') || '';
+        const cid = resolveCid(eq, z);
+        return {pid, eq, cid};
+      });
+      const pole = r.pole?.[0] ? {
+        pid: r.pole[0],
+        eq: r.pole[1] || drvTeam[r.pole[0]] || drvTeam[norm(r.pole[0])] || '',
+        cid: resolveCid(r.pole[1] || drvTeam[r.pole[0]] || '', z)
+      } : null;
+
+      // Marcos acumulados até esta corrida (nas temporadas com corrida a corrida)
+      const ms = {p: [], c: [], n: []};
+      const w = pod[0];
+      if (w) {
+        pWinC[w.pid] = (pWinC[w.pid] || 0) + 1;
+        ms.p.push({k: 'win', pid: w.pid, n: pWinC[w.pid]});
+        if (gid) {
+          const gk = w.pid + '@' + gid;
+          pGpWinC[gk] = (pGpWinC[gk] || 0) + 1;
+          if (pGpWinC[gk] === 1 || pGpWinC[gk] >= 3) ms.p.push({k: 'gpwin', pid: w.pid, n: pGpWinC[gk], gid});
+        }
+        if (w.cid) {
+          cWinC[w.cid] = (cWinC[w.cid] || 0) + 1;
+          ms.c.push({k: 'win', cid: w.cid, n: cWinC[w.cid]});
+        }
+        const wnac = X.P[w.pid]?.nac;
+        if (wnac) {
+          nWinC[wnac] = (nWinC[wnac] || 0) + 1;
+          ms.n.push({k: 'win', nac: wnac, n: nWinC[wnac]});
+        }
+      }
+      if (pole) {
+        pPolC[pole.pid] = (pPolC[pole.pid] || 0) + 1;
+        ms.p.push({k: 'pole', pid: pole.pid, n: pPolC[pole.pid]});
+        if (pole.cid) {
+          cPolC[pole.cid] = (cPolC[pole.cid] || 0) + 1;
+          ms.c.push({k: 'pole', cid: pole.cid, n: cPolC[pole.cid]});
+        }
+        const pnac = X.P[pole.pid]?.nac;
+        if (pnac) {
+          nPolC[pnac] = (nPolC[pnac] || 0) + 1;
+          ms.n.push({k: 'pole', nac: pnac, n: nPolC[pnac]});
+        }
+      }
+      const podCidsSeen = new Set();
+      pod.forEach((slot, idx) => {
+        if (!slot) return;
+        pPodC[slot.pid] = (pPodC[slot.pid] || 0) + 1;
+        if (idx > 0 || pPodC[slot.pid] === 1) ms.p.push({k: 'pod', pid: slot.pid, n: pPodC[slot.pid]});
+        if (slot.cid) {
+          cPodC[slot.cid] = (cPodC[slot.cid] || 0) + 1;
+          if (!podCidsSeen.has(slot.cid)) {
+            podCidsSeen.add(slot.cid);
+            ms.c.push({k: 'pod', cid: slot.cid, n: cPodC[slot.cid]});
+          }
+        }
+      });
+      // Dobradinha ou pódio triplo
+      if (pod[0]?.cid && pod[1]?.cid && pod[0].cid === pod[1].cid) {
+        const triple = pod[2]?.cid && pod[2].cid === pod[0].cid;
+        ms.c.push({k: triple ? 'triple' : 'oneTwo', cid: pod[0].cid});
+      }
+
+      const rec = {ano: y, r: r.r, totalInSeason: z.n || sortedR.length, seq, gp: r.gp, gid, gpEd: gid ? gpSeqC[gid] : null, pod, pole, ms};
+      X.races.push(rec);
+      X.raceMap[`${y}/${r.r}`] = rec;
+      if (gid) (X.gpEditions[gid] ??= []).push(rec);
+    }
+  }
+  X.raceTotals = {pWinC, pPolC, pPodC, cWinC, cPolC, cPodC};
 }
 
 /* ---------------- HELPERS DE UI ---------------- */
@@ -527,7 +627,7 @@ function pageTemporada(y) {
   </fieldset>`;
   const stD = D.length ? `<div><h5>Classificação de <b>pilotos</b> <span class="muted">(top ${D.length})</span></h5><div class="table-wrap"><table class="datatable"><thead><tr><th class="n">Pos.</th><th>Piloto</th><th>Equipe</th><th class="n">Pts</th></tr></thead><tbody>${D.map(([id, eq, pts], k) => `<tr><td class="n ${posCls(k + 1)}">${k + 1}</td><td>${zP(id)}</td><td class="muted">${esc(eq)}</td><td class="n"><b>${pts ?? '—'}</b></td></tr>`).join('')}</tbody></table></div></div>` : '';
   const stC = C.length ? `<div><h5>Classificação de <b>construtores</b> <span class="muted">(top ${C.length})</span></h5><div class="table-wrap"><table class="datatable"><thead><tr><th class="n">Pos.</th><th>Construtor</th><th class="n">Pts</th></tr></thead><tbody>${C.map(([nome, cid, pts], k) => `<tr><td class="n ${posCls(k + 1)}">${k + 1}</td><td>${zC(nome, cid)}</td><td class="n"><b>${pts ?? '—'}</b></td></tr>`).join('')}</tbody></table></div></div>` : '<div><p class="muted">Classificação de construtores não disponível no caderno.</p></div>';
-  const races = z.r ? `<div class="separator"></div><h5>Corrida a <b>corrida</b></h5><div class="table-wrap"><table class="datatable"><thead><tr><th class="n">#</th><th>Grande Prêmio</th><th>Vencedor</th><th>2º</th><th>3º</th><th>Pole-position</th></tr></thead><tbody>${z.r.map(r => `<tr><td class="n">${r.r}</td><td>${zG(r.gp)}</td>${[0, 1, 2].map(k => `<td>${r.pod[k] ? `${zP(r.pod[k][0])}${r.pod[k][1] ? ` <span class="muted small">${esc(r.pod[k][1])}</span>` : ''}` : '—'}</td>`).join('')}<td>${r.pole ? `${zP(r.pole[0])} <span class="muted small">${esc(r.pole[1])}</span>` : '<span class="muted">—</span>'}</td></tr>`).join('')}</tbody></table></div>` : '';
+  const races = z.r ? `<div class="separator"></div><h5>Corrida a <b>corrida</b> <span class="muted small">(clique em qualquer GP para abrir a ficha da corrida)</span></h5><div class="table-wrap"><table class="datatable"><thead><tr><th class="n">#</th><th>Grande Prêmio</th><th>Vencedor</th><th>2º</th><th>3º</th><th>Pole-position</th></tr></thead><tbody>${z.r.map(r => { const gid = resolveGP(r.gp); const giso = gid ? X.G[gid].iso : ''; return `<tr><td class="n"><a href="#/corrida/${y}/${r.r}"><b>${r.r}</b></a></td><td>${giso ? flg(giso, '', r.gp) : ''}<a href="#/corrida/${y}/${r.r}"><b>${esc(r.gp)}</b></a></td>${[0, 1, 2].map(k => `<td>${r.pod[k] ? `${zP(r.pod[k][0])}${r.pod[k][1] ? ` <span class="muted small">${esc(r.pod[k][1])}</span>` : ''}` : '—'}</td>`).join('')}<td>${r.pole ? `${zP(r.pole[0])} <span class="muted small">${esc(r.pole[1])}</span>` : '<span class="muted">—</span>'}</td></tr>`; }).join('')}</tbody></table></div>` : '';
   const src = z.src === 'corridas' ? 'Líderes recontados a partir dos resultados GP a GP do caderno.' : 'Líderes da folha de estatísticas da temporada (resultados GP a GP não transcritos).';
   const leaders = `<div class="separator"></div><h5>Líderes da <b>temporada</b></h5><p class="subtitle">${src}</p><div class="leaders">${leaderList('Vitórias', z.vit, 'p')}${leaderList('Pole-positions', z.pol, 'p')}${leaderList('Pódios', z.pod, 'p')}${leaderList('Vitórias por equipe', z.veq)}${leaderList('Poles por equipe', z.peq)}${leaderList('Vitórias por nação', z.nac)}</div>`;
   const ns = X.natSeason.all[+y];
@@ -634,9 +734,17 @@ function pageGP(id, sub = 'vitorias') {
     ['podios', 'Pódios (pilotos)'],
     ['poles', 'Pole-positions (pilotos)'],
     ['podios-construtores', 'Pódios (construtores)'],
-    ['poles-construtores', 'Pole-positions (construtores)']
+    ['poles-construtores', 'Pole-positions (construtores)'],
+    ['edicoes', 'Corridas']
   ];
   const tabs = `<div class="contenttab">${subs.map(([k, lb]) => k === sub ? `<span class="on">${lb}</span>` : `<a href="#/gp/${g.id}/${k}">${lb}</a>`).join('')}</div>`;
+  if (sub === 'edicoes') {
+    const eds = (X.gpEditions[g.id] || []).slice().reverse();
+    const tblEd = eds.length ? `<div class="table-wrap"><table class="datatable" data-sortable><thead><tr><th class="n" data-sort="n">Ano</th><th class="n" data-sort="n">Etapa</th><th>Vencedor</th><th>2º</th><th>3º</th><th>Pole-position</th></tr></thead><tbody>${
+      eds.map(rc => `<tr><td class="n"><a href="#/corrida/${rc.ano}/${rc.r}"><b>${rc.ano}</b></a></td><td class="n"><a href="#/corrida/${rc.ano}/${rc.r}">${rc.r}ª</a></td>${[0, 1, 2].map(k => `<td>${rc.pod[k] ? `${pCellAny(rc.pod[k].pid)}${rc.pod[k].cid ? ` <span class="muted small">${esc(cRawName(rc.pod[k].cid))}</span>` : ''}` : '—'}</td>`).join('')}<td>${rc.pole ? `${pCellAny(rc.pole.pid)}${rc.pole.cid ? ` <span class="muted small">${esc(cRawName(rc.pole.cid))}</span>` : ''}` : '<span class="muted">—</span>'}</td></tr>`).join('')
+    }</tbody></table></div><p class="subtitle">${eds.length} corrida(s) com resultados GP a GP. Clique no ano para abrir a página completa da corrida.</p>` : '<p class="empty">Sem corridas GP a GP registradas para este Grande Prêmio.</p>';
+    return tabs + tblEd;
+  }
   const isPod = sub === 'podios' || sub === 'podios-construtores';
   const isC = sub === 'poles-construtores' || sub === 'podios-construtores';
   const rawList = isPod
@@ -1183,6 +1291,158 @@ function pageFicha(id) {
   <div class="separator"></div>${secs}`;
 }
 
+
+/* ---------------- FICHA DA CORRIDA (modelo STATS F1) ---------------- */
+function pageCorrida(y, round) {
+  const rc = X.raceMap[`${y}/${round}`];
+  if (!rc) return notFound();
+  const idx = X.races.indexOf(rc);
+  const prevR = X.races[idx - 1], nextR = X.races[idx + 1];
+  const g = rc.gid ? X.G[rc.gid] : null;
+  const gpShort = g ? gName(g) : rc.gp;
+  setChrome(
+    `${rc.r}. ${gpShort} ${rc.ano}`,
+    prevR && {href: `#/corrida/${prevR.ano}/${prevR.r}`, text: `${prevR.r}. ${prevR.gp} ${prevR.ano}`},
+    nextR && {href: `#/corrida/${nextR.ano}/${nextR.r}`, text: `${nextR.r}. ${nextR.gp} ${nextR.ano}`},
+    'temporadas'
+  );
+
+  // Pódio visual (2º | 1º | 3º) com degraus metálicos estilo STATS F1
+  const shortDrv = pid => {
+    const p = X.P[pid];
+    if (!p) return esc(pid);
+    return esc(`${p.n ? p.n[0].toUpperCase() + '.' : ''}${p.s.toUpperCase()}`);
+  };
+  const stepSlot = (slot, pos) => {
+    if (!slot) return `<div class="rp-slot rp-p${pos}"></div>`;
+    const p = X.P[slot.pid];
+    const badge = p ? pBadge(slot.pid, 'lg') : `<span class="badge lg" style="--c:#176AC7"><span>${esc(String(slot.pid).slice(0, 2).toUpperCase())}</span></span>`;
+    const sig = p ? sigImg(p, 'rp-sig') : '';
+    const teamTxt = slot.cid ? cLinkAny(slot.cid) : (slot.eq ? esc(slot.eq) : '—');
+    return `<div class="rp-slot rp-p${pos}">
+      <div class="rp-top">${badge}${sig}</div>
+      <div class="rp-step">
+        <div class="rp-pos">${pos}º</div>
+        <div class="rp-drv">${p ? `<a href="#/piloto/${p.id}">${shortDrv(slot.pid)}</a>` : esc(slot.pid)}</div>
+        <div class="rp-team">${teamTxt}</div>
+      </div>
+    </div>`;
+  };
+  const podiumArea = `<div class="race-podium-area">
+    ${g?.iso ? `<img class="rp-flag" src="https://flagcdn.com/w160/${esc(g.iso)}.png" alt="" width="120" height="80">` : ''}
+    <div class="rp-podium">${stepSlot(rc.pod[1], 2)}${stepSlot(rc.pod[0], 1)}${stepSlot(rc.pod[2], 3)}</div>
+  </div>`;
+
+  // Caixa azul lateral direita (modelo STATS F1)
+  const z = H.Z?.[rc.ano];
+  const t = H.T.find(x => x.ano === rc.ano);
+  const carImg = D?.carros?.gal?.[rc.ano]?.[0];
+  const reg = regOf(rc.ano);
+  const poleHtml = rc.pole
+    ? `${pCellAny(rc.pole.pid)}${rc.pole.cid ? `<br><span class="small">${cLinkAny(rc.pole.cid)}</span>` : ''}`
+    : '<span>Não registrada</span>';
+  const infoBox = `<aside class="race-infobox">
+    <div class="ri-head">${rc.seq}º Grande Prêmio registrado</div>
+    <div class="ri-sub">
+      <b>${g ? `<a href="#/gp/${g.id}">${esc(g.nome)}</a>` : esc(rc.gp)}</b>
+      <div class="ri-meta">Temporada ${yLink(rc.ano)} · Etapa ${rc.r} de ${rc.totalInSeason}${rc.gpEd ? ` · ${rc.gpEd}ª edição GP a GP` : ''}</div>
+      <div class="ri-pole"><span class="ri-lbl">Pole-position:</span> ${poleHtml}</div>
+    </div>
+    <div class="ri-body">
+      <ul class="ri-links">
+        <li>• <a href="#/temporada/${rc.ano}">Temporada ${rc.ano} (classificação)</a></li>
+        ${g ? `<li>• <a href="#/gp/${g.id}">Histórico: ${esc(g.nome)}</a></li>` : ''}
+        ${g ? `<li>• <a href="#/gp/${g.id}/podios">Pódios de pilotos no GP</a></li>` : ''}
+        ${g ? `<li>• <a href="#/gp/${g.id}/podios-construtores">Pódios de construtores no GP</a></li>` : ''}
+        ${g ? `<li>• <a href="#/gp/${g.id}/edicoes">Todas as edições do GP</a></li>` : ''}
+        <li>• <a href="#/paises-temporada/${Math.floor(rc.ano / 10) * 10}">Países dos pilotos (${rc.ano})</a></li>
+        ${D?.carros?.mod?.[rc.ano] || D?.carros?.spec?.[rc.ano] ? `<li>• <a href="#/carros/${rc.ano}">Carros e specs ${rc.ano}</a></li>` : ''}
+        ${reg ? `<li>• <a href="#/regulamentos/${D.reg.indexOf(reg)}">Regulamento (${esc(reg.t.replace(/\s*-\s*/, '–'))})</a></li>` : ''}
+      </ul>
+      <div class="ri-poster">
+        ${carImg ? `<img src="img/carros/${esc(carImg)}" alt="Carro ${rc.ano}" loading="lazy">` : (g?.iso ? `<img src="https://flagcdn.com/w160/${esc(g.iso)}.png" alt="${esc(gpShort)}">` : '')}
+        <span>${rc.ano} · ${esc(gpShort)}</span>
+      </div>
+    </div>
+    ${t?.cp ? `<div class="ri-foot">Campeão ${rc.ano}: ${pLink(t.cp)}${t.cc ? ` · ${cLink(t.cc)}` : ''}</div>` : ''}
+  </aside>`;
+
+  // Bloco inferior "Você sabia?" com 3 colunas brancas (Pilotos | Construtores | Nações & Temporada)
+  const ordF = n => `${n}ª`;
+  const ordM = n => `${n}º`;
+  const pFacts = [];
+  for (const m of rc.ms.p) {
+    const nm = pLinkAny(m.pid);
+    if (m.k === 'win') {
+      const uniq = m.n === 1 && X.raceTotals.pWinC[m.pid] === 1;
+      pFacts.push(`${uniq ? '1ª e única' : ordF(m.n)} vitória para ${nm}`);
+    } else if (m.k === 'pole') {
+      const uniq = m.n === 1 && X.raceTotals.pPolC[m.pid] === 1;
+      pFacts.push(`${uniq ? '1ª e única' : ordF(m.n)} pole-position para ${nm}`);
+    } else if (m.k === 'pod') {
+      const uniq = m.n === 1 && X.raceTotals.pPodC[m.pid] === 1;
+      pFacts.push(`${uniq ? '1º e único' : ordM(m.n)} pódio para ${nm}`);
+    } else if (m.k === 'gpwin' && g) {
+      pFacts.push(`${ordF(m.n)} vitória de ${nm} no ${esc(g.nome)}`);
+    }
+  }
+  if (rc.pod[0] && g?.iso && X.P[rc.pod[0].pid]?.iso === g.iso) {
+    pFacts.push(`Vitória em GP nacional para ${pLinkAny(rc.pod[0].pid)}`);
+  }
+  if (rc.pole && g?.iso && X.P[rc.pole.pid]?.iso === g.iso) {
+    pFacts.push(`Pole-position em GP nacional para ${pLinkAny(rc.pole.pid)}`);
+  }
+
+  const cFacts = [];
+  for (const m of rc.ms.c) {
+    const nm = cLinkAny(m.cid);
+    if (m.k === 'win') {
+      const uniq = m.n === 1 && X.raceTotals.cWinC[m.cid] === 1;
+      cFacts.push(`${uniq ? '1ª e única' : ordF(m.n)} vitória para ${nm}`);
+    } else if (m.k === 'pole') {
+      const uniq = m.n === 1 && X.raceTotals.cPolC[m.cid] === 1;
+      cFacts.push(`${uniq ? '1ª e única' : ordF(m.n)} pole-position para ${nm}`);
+    } else if (m.k === 'pod') {
+      const uniq = m.n === 1 && X.raceTotals.cPodC[m.cid] === 1;
+      cFacts.push(`${uniq ? '1º e único' : ordM(m.n)} pódio para ${nm}`);
+    } else if (m.k === 'oneTwo') {
+      cFacts.push(`Dobradinha (1º e 2º) para ${nm}`);
+    } else if (m.k === 'triple') {
+      cFacts.push(`Pódio triplo (1º, 2º e 3º) para ${nm}`);
+    }
+  }
+
+  const nFacts = [];
+  for (const m of rc.ms.n) {
+    const nm = `${flg(H.ISO?.[m.nac], m.nac)}<a href="#/nacao/${esc(m.nac)}">${esc(countryName(m.nac))}</a>`;
+    if (m.k === 'win') nFacts.push(`${ordF(m.n)} vitória para ${nm}`);
+    else if (m.k === 'pole') nFacts.push(`${ordF(m.n)} pole-position para ${nm}`);
+  }
+  if (z?.d?.length) {
+    rc.pod.forEach((slot, k) => {
+      if (!slot) return;
+      const pos = z.d.findIndex(x => x[0] === slot.pid);
+      if (pos >= 0) nFacts.push(`${k + 1}º na corrida: ${pLinkAny(slot.pid)} terminou o ano em <b>${pos + 1}º</b>`);
+    });
+  }
+
+  const colList = arr => arr.length ? `<ul>${arr.map(x => `<li>${x}</li>`).join('')}</ul>` : '<p class="muted small">Sem marcos registrados.</p>';
+  const dyk = `<section class="race-dyk">
+    <div class="rdyk-head">Você sabia? <span class="rdyk-note">(marcos nas temporadas com corrida a corrida)</span></div>
+    <div class="rdyk-cols">
+      <div class="rdyk-col"><h5>Pilotos</h5>${colList(pFacts)}</div>
+      <div class="rdyk-col"><h5>Construtores</h5>${colList(cFacts)}</div>
+      <div class="rdyk-col"><h5>Nações &amp; Temporada</h5>${colList(nFacts)}</div>
+    </div>
+  </section>`;
+
+  // Navegação rápida pelas etapas da mesma temporada
+  const seasonRaces = X.races.filter(x => x.ano === rc.ano);
+  const strip = `<div class="race-strip"><b>Etapas de ${rc.ano}:</b> ${seasonRaces.map(x => x.r === rc.r ? `<span class="on">${x.r}. ${esc(x.gp)}</span>` : `<a href="#/corrida/${x.ano}/${x.r}">${x.r}. ${esc(x.gp)}</a>`).join(' · ')}</div>`;
+
+  return `<div class="race-hero">${podiumArea}${infoBox}</div>${dyk}${strip}`;
+}
+
 function notFound() { setChrome('Página não encontrada', null, null, ''); return `<div class="empty">Nada por aqui. <a href="#/">Voltar ao início</a></div>`; }
 
 /* ---------------- ROTEADOR ---------------- */
@@ -1196,6 +1456,7 @@ function route() {
     case 'recordes': html = pageRecordes(a); break;
     case 'temporadas': html = pageTemporadas(a); break;
     case 'temporada': html = (H.Z?.[a] || !D?.hist[a]) ? pageTemporada(a) : pageTemporadaDoc(a); break;
+    case 'corrida': html = pageCorrida(a, b); break;
     case 'campeoes': html = pageCampeoes(); break;
     case 'recordes-temporada': html = pageRecordesTemporada(); break;
     case 'gps': html = pageGPs(a); break;

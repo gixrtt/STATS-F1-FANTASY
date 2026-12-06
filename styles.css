@@ -489,3 +489,60 @@ tr.champrow td{background:rgba(201,151,0,.09)}
 .sig{height:30px;max-width:130px;width:auto;display:inline-block;vertical-align:middle;object-fit:contain}
 .sig-profile{display:block;margin:10px auto 0;max-width:165px;max-height:52px;width:auto;height:auto;object-fit:contain}
 [data-theme="dark"] .sig,[data-theme="dark"] .sig-profile{filter:invert(1) brightness(1.15)}
+
+/* ============ FICHA DA CORRIDA (modelo STATS F1) ============ */
+.race-hero{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px;align-items:stretch;margin-bottom:14px}
+.race-podium-area{position:relative;display:flex;flex-direction:column;justify-content:flex-end;padding:24px 10px 8px;min-height:285px;background:var(--paper)}
+.rp-flag{position:absolute;top:6px;left:6px;width:118px;height:auto;transform:rotate(-10deg) skewX(-6deg);border:1px solid rgba(0,0,0,.18);box-shadow:0 3px 10px rgba(0,0,0,.18);opacity:.92;pointer-events:none}
+.rp-podium{display:grid;grid-template-columns:1fr 1.08fr 1fr;gap:3px;align-items:end;position:relative;z-index:1}
+.rp-slot{text-align:center;display:flex;flex-direction:column;align-items:center}
+.rp-top{margin-bottom:6px;display:flex;flex-direction:column;align-items:center;gap:4px}
+.rp-sig{height:24px;max-width:110px;width:auto;object-fit:contain;opacity:.85}
+[data-theme="dark"] .rp-sig{filter:invert(1) brightness(1.15)}
+.rp-step{width:100%;padding:8px 6px 10px;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.55);
+  background:linear-gradient(90deg,#8c8c8c 0%,#b8b8b8 28%,#9a9a9a 65%,#7c7c7c 100%);
+  border-top:4px solid #6b6b6b;border-left:1px solid #d4d4d4;border-right:1px solid #6b6b6b}
+[data-theme="dark"] .rp-step{background:linear-gradient(90deg,#3d4856 0%,#566578 30%,#435061 70%,#323c4a 100%);border-top-color:#262e39;border-left-color:#6d7d92;border-right-color:#262e39}
+.rp-p1 .rp-step{min-height:106px}
+.rp-p2 .rp-step{min-height:86px}
+.rp-p3 .rp-step{min-height:70px}
+.rp-pos{font-size:11px;font-weight:700;opacity:.82;letter-spacing:.04em;margin-bottom:2px}
+.rp-drv{font-family:var(--font-narrow);font-size:14px;font-weight:700;letter-spacing:.03em;line-height:1.2}
+.rp-drv a{color:#fff}
+.rp-drv a:hover{color:var(--ice)}
+.rp-team{font-size:12px;font-weight:600;margin-top:2px;opacity:.95}
+.rp-team a{color:#f0f6ff}
+
+.race-infobox{background:var(--blue);border:2px solid var(--blue-border);color:#fff;display:flex;flex-direction:column}
+.ri-head{background:linear-gradient(#2d87d4,#1b72c6);text-align:center;font-size:17px;font-weight:700;padding:7px 10px;border-bottom:1px solid rgba(255,255,255,.25)}
+.ri-sub{text-align:center;padding:8px 10px;border-bottom:1px solid rgba(255,255,255,.2);line-height:1.45}
+.ri-sub a{color:#fff;font-size:14px}
+.ri-meta{font-size:11.5px;color:var(--ice);margin-top:2px}
+.ri-pole{margin-top:6px;padding-top:6px;border-top:1px dotted rgba(255,255,255,.25);font-size:12px}
+.ri-pole a{color:var(--ice);font-weight:700;font-size:12px}
+.ri-lbl{color:var(--ice);margin-right:4px}
+.ri-body{display:grid;grid-template-columns:1fr 102px;gap:8px;padding:10px;flex:1;align-items:start}
+.ri-links li{line-height:1.65;font-size:12px}
+.ri-links a{color:#fff;font-weight:600}
+.ri-links a:hover{color:var(--ice)}
+.ri-poster{background:rgba(0,0,0,.22);border:1px solid rgba(255,255,255,.35);padding:4px;text-align:center}
+.ri-poster img{width:100%;height:auto;display:block;background:#fff}
+.ri-poster span{display:block;font-size:10px;color:var(--ice);margin-top:4px;line-height:1.2}
+.ri-foot{background:rgba(0,0,0,.18);padding:6px 10px;font-size:11.5px;text-align:center;border-top:1px solid rgba(255,255,255,.2)}
+.ri-foot a{color:var(--ice);font-weight:700}
+
+.race-dyk{background:var(--blue);border:2px solid var(--blue-border);padding:0 6px 6px}
+.rdyk-head{text-align:center;color:#fff;font-size:16px;font-weight:700;padding:6px 8px}
+.rdyk-note{font-size:11px;font-weight:400;color:var(--ice)}
+.rdyk-cols{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.rdyk-col{background:var(--paper);color:var(--text);padding:10px 10px 12px;text-align:center;min-height:130px}
+.rdyk-col h5{font-size:15px;font-weight:700;margin-bottom:8px;color:var(--text)}
+.rdyk-col li{line-height:1.65;font-size:12.5px}
+.race-strip{margin-top:12px;padding:8px 10px;background:var(--pale);border:1px solid var(--soft-rule);font-size:12px;line-height:1.7}
+.race-strip .on{font-weight:700;color:var(--fav)}
+
+@media (max-width:820px){
+  .race-hero{grid-template-columns:1fr}
+  .rdyk-cols{grid-template-columns:1fr}
+  .rp-flag{width:84px}
+}
