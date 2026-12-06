@@ -579,7 +579,7 @@ const gpsTabs = cur => `<div class="contenttab">${[['', 'Visão geral'], ['podio
 function pageGPs(mode = '') {
   if (mode === 'podios-pilotos' || mode === 'podios-construtores') {
     const isC = mode === 'podios-construtores';
-    setChrome(isC ? 'Pódios de construtores por Grande Prêmio' : 'Pódios de pilotos por Grande Prêmio', null, null, 'gps');
+    setChrome(isC ? 'Pódios de construtores por GP' : 'Pódios de pilotos por GP', null, null, 'gps');
     const src = isC ? X.gpPodC : X.gpPodP;
     const sub = isC ? 'podios-construtores' : 'podios';
     const cell = isC ? cCellAny : pCellAny;
@@ -601,12 +601,12 @@ function pageGPs(mode = '') {
     }</tbody></table></div>`;
   }
   setChrome('Grandes Prêmios', null, null, 'gps');
-  return gpsTabs('') + `<p class="subtitle">${H.G.length} Grandes Prêmios · número de edições até 2024 · clique nos cabeçalhos para ordenar</p><div class="table-wrap"><table class="datatable" data-sortable><thead><tr><th data-sort="s">Grande Prêmio</th><th class="n" data-sort="n">Edições</th><th data-sort="s">Maior vencedor</th><th class="n" data-sort="n">V</th><th data-sort="s">Mais pódios (piloto)</th><th class="n" data-sort="n">Pód.</th><th data-sort="s">Mais pódios (construtor)</th><th class="n" data-sort="n">Pód.</th><th data-sort="s">Recordista de poles</th><th class="n" data-sort="n">P</th></tr></thead><tbody>${
+  return gpsTabs('') + `<p class="subtitle">${H.G.length} Grandes Prêmios · número de edições até 2024 · clique nos cabeçalhos para ordenar</p><div class="table-wrap"><table class="datatable" data-sortable><thead><tr><th data-sort="s">Grande Prêmio</th><th class="n" data-sort="n">Ed.</th><th data-sort="n">Maior vencedor</th><th data-sort="n">Pódios (piloto)</th><th data-sort="n">Pódios (constr.)</th><th data-sort="n">Recordista de poles</th></tr></thead><tbody>${
     H.G.map(g => { const v = g.vit[0], p = g.pol[0], pp = X.gpPodP[g.id]?.[0], pc = X.gpPodC[g.id]?.[0];
       const tv = g.vit.filter(x => x[1] === v?.[1]).length, tp = g.pol.filter(x => x[1] === p?.[1]).length;
       const tpp = pp ? X.gpPodP[g.id].filter(x => x.n === pp.n).length : 0;
       const tpc = pc ? X.gpPodC[g.id].filter(x => x.n === pc.n).length : 0;
-      return `<tr><td data-v="${esc(gName(g))}">${gCell(g.id)}</td><td class="n">${g.n}</td><td>${v ? pCell(v[0]) + (tv > 1 ? ` <span class="muted">+${tv - 1}</span>` : '') : '—'}</td><td class="n">${v?.[1] ?? ''}</td><td>${pp ? pCellAny(pp.ref) + (tpp > 1 ? ` <span class="muted">+${tpp - 1}</span>` : '') : '—'}</td><td class="n">${pp?.n ?? ''}</td><td>${pc ? cCellAny(pc.ref) + (tpc > 1 ? ` <span class="muted">+${tpc - 1}</span>` : '') : '—'}</td><td class="n">${pc?.n ?? ''}</td><td>${p ? pCell(p[0]) + (tp > 1 ? ` <span class="muted">+${tp - 1}</span>` : '') : '—'}</td><td class="n">${p?.[1] ?? ''}</td></tr>`; }).join('')
+      return `<tr><td data-v="${esc(gName(g))}">${gCell(g.id)}</td><td class="n">${g.n}</td><td data-v="${v?.[1] ?? 0}">${v ? `${pCell(v[0])}${tv > 1 ? ` <span class="muted">+${tv - 1}</span>` : ''} <b>(${v[1]})</b>` : '—'}</td><td data-v="${pp?.n ?? 0}">${pp ? `${pCellAny(pp.ref)}${tpp > 1 ? ` <span class="muted">+${tpp - 1}</span>` : ''} <b>(${pp.n})</b>` : '—'}</td><td data-v="${pc?.n ?? 0}">${pc ? `${cCellAny(pc.ref)}${tpc > 1 ? ` <span class="muted">+${tpc - 1}</span>` : ''} <b>(${pc.n})</b>` : '—'}</td><td data-v="${p?.[1] ?? 0}">${p ? `${pCell(p[0])}${tp > 1 ? ` <span class="muted">+${tp - 1}</span>` : ''} <b>(${p[1]})</b>` : '—'}</td></tr>`; }).join('')
   }</tbody></table></div>`;
 }
 
