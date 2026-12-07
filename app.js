@@ -1847,7 +1847,7 @@ function edPilotosHTML() {
   return `<div class="ed-split">
     <aside class="ed-list">
       <div class="ed-list-top">
-        <input id="edSearch" type="search" value="${esc(ED.q)}" placeholder="Filtrar piloto…">
+        <input id="edSearch" type="search" value="${esc(ED.q)}" aria-label="Filtrar piloto" placeholder="Filtrar piloto…">
         <button type="button" id="edAddPiloto" class="btn-small">+ Novo</button>
       </div>
       <div class="ed-items">${list.map(p => `<button type="button" class="ed-item ${cur?.id === p.id ? 'on' : ''}" data-ed-sel="${esc(p.id)}"><span>${flg(p.iso, p.nac)}${pName(p)}</span><small>${p.v || 0}V · ${p.pod || 0}Pód</small></button>`).join('')}</div>
@@ -1889,7 +1889,7 @@ function edConstrutoresHTML() {
   return `<div class="ed-split">
     <aside class="ed-list">
       <div class="ed-list-top">
-        <input id="edSearch" type="search" value="${esc(ED.q)}" placeholder="Filtrar construtor…">
+        <input id="edSearch" type="search" value="${esc(ED.q)}" aria-label="Filtrar construtor" placeholder="Filtrar construtor…">
         <button type="button" id="edAddConstrutor" class="btn-small">+ Novo</button>
       </div>
       <div class="ed-items">${list.map(c => `<button type="button" class="ed-item ${cur?.id === c.id ? 'on' : ''}" data-ed-sel="${esc(c.id)}"><span>${flg(c.iso, c.nac)}${esc(c.nome)}</span><small>${c.v || 0}V · ${c.p || 0}P</small></button>`).join('')}</div>
@@ -1928,7 +1928,7 @@ function edTemporadasHTML() {
   return `<div class="ed-split">
     <aside class="ed-list">
       <div class="ed-list-top">
-        <input id="edNewYear" type="number" min="1950" max="2100" placeholder="Novo ano (ex. 2025)" style="width:130px">
+       <input id="edNewYear" type="number" min="1950" max="2100" aria-label="Novo ano" placeholder="Novo ano (ex. 2025)" style="width:130px">
         <button type="button" id="edAddSeason" class="btn-small">+ Ano</button>
       </div>
       <div class="ed-items">${list.map(x => `<button type="button" class="ed-item ${curY === x.ano ? 'on' : ''}" data-ed-sel="${x.ano}"><span><b>${x.ano}</b></span><small>${H.Z?.[x.ano]?.r?.length || 0} GP a GP</small></button>`).join('')}</div>
@@ -1993,7 +1993,7 @@ function edGPsHTML() {
   return `<div class="ed-split">
     <aside class="ed-list">
       <div class="ed-list-top">
-        <input id="edSearch" type="search" value="${esc(ED.q)}" placeholder="Filtrar GP…">
+        <input id="edSearch" type="search" value="${esc(ED.q)}" aria-label="Filtrar GP" placeholder="Filtrar GP…">
         <button type="button" id="edAddGP" class="btn-small">+ Novo</button>
       </div>
       <div class="ed-items">${list.map(g => `<button type="button" class="ed-item ${cur?.id === g.id ? 'on' : ''}" data-ed-sel="${esc(g.id)}"><span>${flg(g.iso, '', g.nome)}${esc(gName(g))}</span><small>${g.n} ed.</small></button>`).join('')}</div>
@@ -2063,10 +2063,10 @@ function edRecordesHTML() {
       ${cats.map(([title, items], ci) => `<div class="ed-reccat">
         <div class="ed-reccat-hd"><b>${esc(title)}</b></div>
         ${items.map((it, ii) => `<div class="ed-recrow" data-gi="${gi}" data-ci="${ci}" data-ii="${ii}">
-          <input data-f="v" value="${esc(it.v || '')}" placeholder="Valor" style="width:90px">
-          <input data-f="r" value="${esc(it.r || '')}" placeholder="ID detentor" style="width:165px">
-          <input data-f="r2" value="${esc(it.r2 || '')}" placeholder="Sobre (opcional)" style="width:140px">
-          <input data-f="x" value="${esc(it.x || '')}" placeholder="Detalhe / ano" style="flex:1;min-width:120px">
+          <input data-f="v" value="${esc(it.v || '')}" aria-label="Valor" placeholder="Valor" style="width:90px">
+<input data-f="r" value="${esc(it.r || '')}" aria-label="ID detentor" placeholder="ID detentor" style="width:165px">
+<input data-f="r2" value="${esc(it.r2 || '')}" aria-label="Sobre (opcional)" placeholder="Sobre (opcional)" style="width:140px">
+<input data-f="x" value="${esc(it.x || '')}" aria-label="Detalhe / ano" placeholder="Detalhe / ano" style="flex:1;min-width:120px">
         </div>`).join('')}
       </div>`).join('')}
     </fieldset>`).join('')}
@@ -3421,14 +3421,14 @@ function pageJornal(teamId = '') {
           <div class="ss-seat-drv">${baseDriver(v.p, '')}</div>
           <p class="small muted" style="margin:4px 0 8px">${esc(v.nota || '')}</p>
           <form class="ss-edit-form" data-tid="${esc(selTeam.id)}" data-vi="${vi}">
-            <input name="p" type="text" value="${esc(v.p)}" placeholder="Piloto">
+          <input name="p" type="text" value="${esc(v.p)}" aria-label="Piloto" placeholder="Piloto">
             <select name="status">
               <option value="confirmado" ${v.status==='confirmado'?'selected':''}>Confirmado</option>
               <option value="provavel" ${v.status==='provavel'?'selected':''}>Indefinido / provável</option>
               <option value="pouco" ${v.status==='pouco'?'selected':''}>Pouco provável</option>
               <option value="improvavel" ${v.status==='improvavel'?'selected':''}>Improvável</option>
             </select>
-            <input name="nota" type="text" value="${esc(v.nota || '')}" placeholder="Nota / rumor">
+            <input name="nota" type="text" value="${esc(v.nota || '')}" aria-label="Nota / rumor" placeholder="Nota / rumor">
             <button type="submit" class="btn-small ed-btn-save">Salvar</button>
           </form>
         </div>`;
