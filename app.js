@@ -549,6 +549,16 @@ function pageHome() {
         <ul class="list">${H.T.slice().sort((a, b) => b.ano - a.ano).slice(0, 6).map(t => `<li><a href="#/temporada/${t.ano}" style="width:44px">${t.ano}</a><span style="flex:1;text-align:left">${t.cp ? pCell(t.cp) : '<span class="muted">Temporada cancelada</span>'}</span><span>${t.cc ? cCell(t.cc) : ''}</span></li>`).join('')}</ul>
         <p style="text-align:right;margin:6px 0 0"><a href="#/campeoes">Todos os campeões »</a> · <a href="#/recordes-temporada">Recordes de temporada »</a></p>
       </div>
+      <div class="homebloc">
+        <span class="label-right"><a href="#/f2">Ver todas »</a></span>
+        <h4>Categorias de <b>base</b></h4>
+        <div class="base-home-grid">
+          <a href="#/f2" class="bh-card"><b>Fórmula 2 / GP2</b><span>1983–2024 · 42 temporadas</span><small>Atual: F. Sampieri (ITA)</small></a>
+          <a href="#/f3" class="bh-card"><b>Fórmula 3 / GP3</b><span>1984–2024 · 41 temporadas</span><small>Atual: W. Pedersen (EUA)</small></a>
+          <a href="#/f4-internacional" class="bh-card"><b>F4 Internacional</b><span>2005–2023 · 19 temporadas</span><small>Último: W. Pedersen (EUA)</small></a>
+          <a href="#/seletivas" class="bh-card"><b>Seletivas (F4 Reg.)</b><span>Américas · Europa · AF-AS-OC</span><small>56 títulos regionais</small></a>
+        </div>
+      </div>
       <div class="home-split">
         <div class="homebloc">
           <h4>Temporada <b><a href="#/temporada/${T.ano}">${T.ano}</a></b></h4>
@@ -1567,6 +1577,7 @@ const ED_TABS = [
   ['nacoes', 'Nações'],
   ['arquivo', 'Arquivo'],
   ['fontes', 'Fontes'],
+  ['base', 'Base (F2/F3/F4)'],
   ['json', 'JSON Avançado']
 ];
 const ED = {tab: 'pilotos', q: '', sel: null, recKind: 'RP', arqSub: 'hist', jsonTarget: 'H', confirmDel: false, confirmReset: false};
@@ -1660,6 +1671,7 @@ function pageEditor(tab = 'pilotos', sel = null) {
     case 'nacoes': body = edNacoesHTML(); break;
     case 'arquivo': body = edArquivoHTML(); break;
     case 'fontes': body = edFontesHTML(); break;
+    case 'base': if (sel) ED.baseCat = sel; body = edBaseHTML(); break;
     case 'json': body = edJsonHTML(); break;
   }
   return toolbar + tabs + `<div class="ed-workspace">${body}</div>`;
@@ -2228,6 +2240,888 @@ function bindEditor() {
 function notFound() { setChrome('Página não encontrada', null, null, ''); return `<div class="empty">Nada por aqui. <a href="#/">Voltar ao início</a></div>`; }
 
 /* ---------------- ROTEADOR ---------------- */
+
+/* =====================================================================
+   CATEGORIAS DE BASE: FÓRMULA 2 / GP2, FÓRMULA 3 / GP3,
+   FÓRMULA 4 INTERNACIONAL E SELETIVAS (F4 REGIONAIS)
+   Dados extraídos dos documentos oficiais da pasta FORMULA 1 FANTASY (até 2024)
+   ===================================================================== */
+const BASE_ISO = {
+  GBR:'gb', EUA:'us', USA:'us', FIN:'fi', ALE:'de', GER:'de', DIN:'dk', DEN:'dk',
+  AUS:'au', JAP:'jp', JPN:'jp', ITA:'it', HUN:'hu', BRA:'br', URU:'uy', MEX:'mx',
+  FRA:'fr', BEL:'be', AUT:'at', CAN:'ca', SUI:'ch', NOR:'no', ESP:'es', HOL:'nl',
+  NED:'nl', KOR:'kr', COR:'kr', ARG:'ar', ROM:'ro', CAY:'ky', RUS:'ru', TCH:'cz',
+  CZE:'cz', IND:'in', MAL:'my', MON:'mc', POL:'pl', POR:'pt', PAR:'py', ISR:'il',
+  CHI:'cl', COL:'co', VEN:'ve', IRL:'ie', AFS:'za', RSA:'za', CHN:'cn', ARM:'am',
+  JAM:'jm', SUE:'se', SWE:'se', AND:'ad', TUR:'tr', IVB:'vg', GRE:'gr', ESV:'sk',
+  SVK:'sk', TAI:'th', THA:'th', IDN:'id', VAN:'vu', FIL:'ph', BHR:'bh', NZL:'nz',
+  KSA:'sa', CIN:'sg', SGP:'sg', EGI:'eg', EGY:'eg', BUL:'bg', CRO:'hr', EST:'ee',
+  SMA:'sm', LIE:'li', UCR:'ua', UKR:'ua', QUA:'qa', QAT:'qa', HKG:'hk', TWA:'tw',
+  TWN:'tw'
+};
+
+const BASE_PAIS = {
+  GBR:'Reino Unido', EUA:'Estados Unidos', FIN:'Finlândia', ALE:'Alemanha',
+  DIN:'Dinamarca', AUS:'Austrália', JAP:'Japão', ITA:'Itália', HUN:'Hungria',
+  BRA:'Brasil', URU:'Uruguai', MEX:'México', FRA:'França', BEL:'Bélgica',
+  AUT:'Áustria', CAN:'Canadá', SUI:'Suíça', NOR:'Noruega', ESP:'Espanha',
+  HOL:'Países Baixos', KOR:'Coreia do Sul', ARG:'Argentina', ROM:'Romênia',
+  CAY:'Ilhas Cayman', RUS:'Rússia', TCH:'República Tcheca', IND:'Índia',
+  MAL:'Malásia', MON:'Mônaco', POL:'Polônia', POR:'Portugal', PAR:'Paraguai',
+  ISR:'Israel', CHI:'Chile', COL:'Colômbia', VEN:'Venezuela', IRL:'Irlanda',
+  AFS:'África do Sul', CHN:'China', ARM:'Armênia', JAM:'Jamaica', SUE:'Suécia',
+  AND:'Andorra', TUR:'Turquia', IVB:'Ilhas Virgens Britânicas', GRE:'Grécia',
+  ESV:'Eslováquia', TAI:'Tailândia', IDN:'Indonésia', VAN:'Vanuatu',
+  FIL:'Filipinas', BHR:'Bahrein', NZL:'Nova Zelândia', KSA:'Arábia Saudita',
+  CIN:'Singapura', EGI:'Egito', BUL:'Bulgária', CRO:'Croácia', EST:'Estônia',
+  SMA:'San Marino', LIE:'Liechtenstein', UCR:'Ucrânia', QUA:'Catar',
+  HKG:'Hong Kong', TWA:'Taiwan'
+};
+
+const DEFAULT_BASE_DATA = {
+  f2: {
+    campeoes: [
+      {ano:1983, p:'M. Brundle', nac:'GBR', cc:'Aston Martin', ccNac:'GBR'},
+      {ano:1984, p:'L. Smith', nac:'EUA', cc:'DAMS', ccNac:'FRA'},
+      {ano:1985, p:'V. Virtaanen', nac:'FIN', cc:'Prema', ccNac:'ITA'},
+      {ano:1986, p:'M. Wickelhock', nac:'ALE', cc:'Mugen Honda', ccNac:'JAP'},
+      {ano:1987, p:'M. Silessen', nac:'DIN', cc:'Mugen Honda', ccNac:'JAP'},
+      {ano:1988, p:'B. Thompson', nac:'AUS', cc:'Prema', ccNac:'ITA'},
+      {ano:1989, p:'Y. Tsunoda', nac:'JAP', cc:'Mugen Honda', ccNac:'JAP'},
+      {ano:1990, p:'M. Alboreto', nac:'ITA', cc:'Aston Martin', ccNac:'GBR'},
+      {ano:1991, p:'Y. Mizonizis', nac:'HUN', cc:'Scuderia Coloni', ccNac:'ITA'},
+      {ano:1992, p:'D. Cunninham', nac:'GBR', cc:'Koiranen GP', ccNac:'FIN'},
+      {ano:1993, p:'F. Santanna', nac:'BRA', cc:'ART', ccNac:'FRA'},
+      {ano:1994, p:'L. Hasbauser', nac:'GBR', cc:'McLaren Jr Team', ccNac:'GBR'},
+      {ano:1995, p:'F. Rejo', nac:'URU', cc:'Prema', ccNac:'ITA'},
+      {ano:1996, p:'L. Sargeant', nac:'EUA', cc:'Sauber', ccNac:'SUI'},
+      {ano:1997, p:'S. Perez', nac:'MEX', cc:'Campos Racing', ccNac:'ESP'},
+      {ano:1998, p:'O. Ambruges', nac:'FRA', cc:'Scuderia Coloni', ccNac:'ITA'},
+      {ano:1999, p:'M. Laine', nac:'FIN', cc:'HRT', ccNac:'ESP'},
+      {ano:2000, p:'V. Ghirelli', nac:'ITA', cc:'Prema', ccNac:'ITA'},
+      {ano:2001, p:'A. De Chaingy', nac:'BEL', cc:'Campos Racing', ccNac:'ESP'},
+      {ano:2002, p:'M. Emmier', nac:'AUT', cc:'Super Yokohama', ccNac:'JAP'},
+      {ano:2003, p:'D. Honzier', nac:'CAN', cc:'ART', ccNac:'FRA'},
+      {ano:2004, p:'C. Menezes', nac:'BRA', cc:'Arden', ccNac:'GBR'},
+      {ano:2005, p:'A. Fontana', nac:'SUI', cc:'ART', ccNac:'FRA'},
+      {ano:2006, p:'E. Uzaki', nac:'JAP', cc:'Super Yokohama', ccNac:'JAP'},
+      {ano:2007, p:'D. Hauger', nac:'NOR', cc:'DAMS', ccNac:'FRA'},
+      {ano:2008, p:'P. Lahm', nac:'ALE', cc:'', ccNac:''},
+      {ano:2009, p:'O. Wattson', nac:'AUS', cc:'Carlin', ccNac:'GBR'},
+      {ano:2010, p:'N. Kaase', nac:'FIN', cc:'Young Bulls', ccNac:'AUT'},
+      {ano:2011, p:'Z. Mackenzie', nac:'EUA', cc:'Arden', ccNac:'GBR'},
+      {ano:2012, p:'G. Marchese', nac:'SUI', cc:'Prema', ccNac:'ITA'},
+      {ano:2013, p:'C. Melaise', nac:'AUS', cc:'Alpine', ccNac:'FRA'},
+      {ano:2014, p:'J. Mir', nac:'ESP', cc:'Alpine', ccNac:'FRA'},
+      {ano:2015, p:'R. Van Lotter', nac:'HOL', cc:'Russian Time', ccNac:'RUS'},
+      {ano:2016, p:'L. Hirro', nac:'MEX', cc:'DAMS', ccNac:'FRA'},
+      {ano:2017, p:'P. Hwong', nac:'KOR', cc:'Charouz R.S', ccNac:'TCH'},
+      {ano:2018, p:'P. Joebbes', nac:'BEL', cc:'DAMS', ccNac:'FRA'},
+      {ano:2019, p:'A. Sarran', nac:'ARG', cc:'Young Bulls', ccNac:'AUT'},
+      {ano:2020, p:'T. Becinu', nac:'ROM', cc:'Young Bulls', ccNac:'AUT'},
+      {ano:2021, p:'A. Stones', nac:'CAY', cc:'Young Bulls', ccNac:'AUT'},
+      {ano:2022, p:'T. Gerter', nac:'ALE', cc:'DAMS', ccNac:'FRA'},
+      {ano:2023, p:'N. Braga', nac:'BRA', cc:'Campos Racing', ccNac:'ESP'},
+      {ano:2024, p:'Filippo Sampieri', nac:'ITA', cc:'', ccNac:'', eq:'DAMS', pts:65, vice:'Mihail Rosenberg', vNac:'ISR', vEq:'Charouz RC', vPts:55, nota:'Rookie'}
+    ],
+    top2024: [
+      {pos:1, p:'Filippo Sampieri', nac:'ITA', eq:'DAMS', pts:65, rookie:true},
+      {pos:2, p:'Mihail Rosenberg', nac:'ISR', eq:'Charouz RC', pts:55, rookie:true},
+      {pos:3, p:'Morgan Dover', nac:'IVB', eq:'Charouz RC', pts:55, rookie:false},
+      {pos:4, p:'Simão Lemos', nac:'BRA', eq:'Campos Racing', pts:54, rookie:false},
+      {pos:5, p:'George Russell', nac:'GBR', eq:'ART Grand Prix', pts:53, rookie:true},
+      {pos:6, p:'Brendon Avillano', nac:'MEX', eq:'Van Amersfoort', pts:51, rookie:false},
+      {pos:7, p:'Mikahil Dimitrev', nac:'RUS', eq:'Green Wings', pts:46, rookie:true},
+      {pos:8, p:'Thomas Neveu', nac:'CAN', eq:'PREMA', pts:45, rookie:false},
+      {pos:9, p:'Pedro Ouestra', nac:'BRA', eq:'Campos Racing', pts:40, rookie:true},
+      {pos:10, p:'Edward Cicillian', nac:'CAN', eq:'MP Motorsport', pts:37, rookie:false}
+    ],
+    construtoresTitulos: [
+      {nome:'Prema', nac:'ITA', t:5, anos:[1985,1988,1995,2000,2012]},
+      {nome:'DAMS', nac:'FRA', t:5, anos:[1984,2007,2016,2018,2022]},
+      {nome:'Young Bulls', nac:'AUT', t:4, anos:[2010,2019,2020,2021]},
+      {nome:'Mugen Honda', nac:'JAP', t:3, anos:[1986,1987,1989]},
+      {nome:'ART', nac:'FRA', t:3, anos:[1993,2003,2005]},
+      {nome:'Campos Racing', nac:'ESP', t:3, anos:[1997,2001,2023]},
+      {nome:'Aston Martin', nac:'GBR', t:2, anos:[1983,1990]},
+      {nome:'Scuderia Coloni', nac:'ITA', t:2, anos:[1991,1998]},
+      {nome:'Super Yokohama', nac:'JAP', t:2, anos:[2002,2006]},
+      {nome:'Arden', nac:'GBR', t:2, anos:[2004,2011]},
+      {nome:'Alpine', nac:'FRA', t:2, anos:[2013,2014]},
+      {nome:'Koiranen GP', nac:'FIN', t:1, anos:[1992]},
+      {nome:'McLaren Jr Team', nac:'GBR', t:1, anos:[1994]},
+      {nome:'Sauber', nac:'SUI', t:1, anos:[1996]},
+      {nome:'HRT', nac:'ESP', t:1, anos:[1999]},
+      {nome:'Carlin', nac:'GBR', t:1, anos:[2009]},
+      {nome:'Russian Time', nac:'RUS', t:1, anos:[2015]},
+      {nome:'Charouz R.S', nac:'TCH', t:1, anos:[2017]}
+    ],
+    construtoresStats: [
+      {nome:'Prema', nac:'ITA', t:5, v:44, p:46},
+      {nome:'ART', nac:'FRA', t:3, v:44, p:36},
+      {nome:'DAMS', nac:'FRA', t:5, v:41, p:45},
+      {nome:'Young Bulls', nac:'AUT', t:4, v:31, p:26},
+      {nome:'Campos Racing', nac:'ESP', t:3, v:27, p:24},
+      {nome:'Arden', nac:'GBR', t:2, v:24, p:21},
+      {nome:'Aston Martin', nac:'GBR', t:2, v:20, p:26},
+      {nome:'Russian Time', nac:'RUS', t:1, v:16, p:20},
+      {nome:'Alpine', nac:'FRA', t:2, v:15, p:13},
+      {nome:'Scuderia Coloni', nac:'ITA', t:2, v:14, p:15},
+      {nome:'Carlin', nac:'GBR', t:1, v:13, p:24},
+      {nome:'Ford', nac:'EUA', t:0, v:13, p:13},
+      {nome:'Rapax', nac:'ITA', t:0, v:13, p:11},
+      {nome:'Koiranen GP', nac:'FIN', t:1, v:11, p:7},
+      {nome:'McLaren Jr Team', nac:'GBR', t:1, v:10, p:16},
+      {nome:'Trident', nac:'ITA', t:0, v:10, p:14},
+      {nome:'Lotus', nac:'GBR', t:0, v:9, p:13},
+      {nome:'Sauber', nac:'SUI', t:1, v:9, p:4},
+      {nome:'Charouz R.S', nac:'TCH', t:1, v:8, p:10},
+      {nome:'Mugen Honda', nac:'JAP', t:3, v:8, p:7},
+      {nome:'Footwork', nac:'GBR', t:0, v:7, p:14},
+      {nome:'Lancaster', nac:'EUA', t:0, v:7, p:10},
+      {nome:'HRT', nac:'ESP', t:1, v:7, p:9},
+      {nome:'Super Yokohama', nac:'JAP', t:2, v:7, p:8},
+      {nome:'Addax Team', nac:'ESP', t:0, v:7, p:7},
+      {nome:'HWA Racing Lab', nac:'ALE', t:0, v:7, p:6},
+      {nome:'MP Motorsport', nac:'HOL', t:0, v:6, p:6},
+      {nome:'Repco', nac:'GBR', t:0, v:6, p:5},
+      {nome:'Markel', nac:'AUT', t:0, v:5, p:6},
+      {nome:'Jenzer', nac:'SUI', t:0, v:5, p:3},
+      {nome:'EuroBrun', nac:'FRA', t:0, v:5, p:2},
+      {nome:'Asiatech', nac:'MAL', t:0, v:4, p:8},
+      {nome:'Lamborghini Acad.', nac:'ITA', t:0, v:4, p:4},
+      {nome:'Cosworth GP', nac:'GBR', t:0, v:3, p:3},
+      {nome:'Audi', nac:'ALE', t:0, v:2, p:0},
+      {nome:'Nartiya GP', nac:'IND', t:0, v:1, p:4},
+      {nome:'Green Wings', nac:'GBR', t:0, v:1, p:1}
+    ],
+    pilotosVitorias: [
+      {p:'B. Saami', nac:'FIN', n:6, nota:'Líder do documento (até 2023)'},
+      {p:'A. Stones', nac:'GBR', n:6},
+      {p:'A. Fontana', nac:'SUI', n:5},
+      {p:'C. Pironi', nac:'MON', n:5},
+      {p:'E. Tuero', nac:'ARG', n:5},
+      {p:'C. Melaise', nac:'AUS', n:5},
+      {p:'A. Duvreyat', nac:'ARM', n:5},
+      {p:'A. Sarran', nac:'ARG', n:5},
+      {p:'A. Jara', nac:'MEX', n:5},
+      {p:'T. Gerter', nac:'ALE', n:5},
+      {p:'M. Silessen', nac:'DIN', n:4},
+      {p:'F. Santanna', nac:'BRA', n:4},
+      {p:'F. Rejo', nac:'URU', n:4},
+      {p:'A. Strachwitz', nac:'ALE', n:4},
+      {p:'L. Bianchi', nac:'BEL', n:4},
+      {p:'R. De Beer', nac:'AFS', n:4},
+      {p:'T. Villagomez', nac:'MEX', n:4},
+      {p:'P. Lahm', nac:'ALE', n:4},
+      {p:'M. Arturo', nac:'ARG', n:4},
+      {p:'E. Ogrodizak', nac:'BUL', n:4},
+      {p:'D. Spidelberg', nac:'AUT', n:4},
+      {p:'A. Goslan', nac:'TUR', n:4},
+      {p:'E. Melwaisser', nac:'ALE', n:4},
+      {p:'H. Verrejas', nac:'MEX', n:4},
+      {p:'S. Eksel', nac:'IVB', n:4},
+      {p:'H. Limazos', nac:'CHI', n:4},
+      {p:'G. Logevan', nac:'MON', n:4}
+    ],
+    pilotosPoles: [
+      {p:'A. Petrov', nac:'RUS', n:7},
+      {p:'I. Giardini', nac:'ITA', n:7},
+      {p:'S. Stojnov', nac:'CRO', n:6},
+      {p:'M. Alboreto', nac:'ITA', n:6},
+      {p:'E. Ogrodizak', nac:'BUL', n:6},
+      {p:'H. Sodderstrom', nac:'SUE', n:6},
+      {p:'B. Saami', nac:'FIN', n:6},
+      {p:'H. Prigoni', nac:'ARG', n:6},
+      {p:'J. Vips', nac:'EST', n:5},
+      {p:'D. Bocolacci', nac:'FRA', n:5},
+      {p:'E. Tuero', nac:'ARG', n:5},
+      {p:'K. Hirate', nac:'JAP', n:5},
+      {p:'L. Emiliano', nac:'BRA', n:5},
+      {p:'A. Biasi', nac:'CHI', n:5},
+      {p:'D. Bertrand', nac:'FRA', n:5},
+      {p:'A. Sarran', nac:'ARG', n:5},
+      {p:'C. Pironi', nac:'MON', n:5},
+      {p:'A. Jara', nac:'MEX', n:5}
+    ],
+    linhagens: [
+      [{n:'DAMS', nac:'FRA', a1:1983, a2:1990}, {n:'Scuderia Coloni', nac:'ITA', a1:1991, a2:2002}, {n:'DAMS', nac:'FRA', a1:2003, a2:null}],
+      [{n:'EuroBrun', nac:'FRA', a1:1983, a2:1987}, {n:'McLaren Junior Team', nac:'GBR', a1:1988, a2:1999}, {n:'Trident', nac:'ITA', a1:2000, a2:2011}, {n:'Lancaster', nac:'EUA', a1:2012, a2:2019}, {n:'Campos Racing', nac:'ESP', a1:2020, a2:null}],
+      [{n:'Mugen Honda', nac:'JAP', a1:1983, a2:1990}, {n:'Lamborghini Academia', nac:'ITA', a1:1991, a2:1999}, {n:'Jenzer Motorsport', nac:'SUI', a1:2000, a2:2004}, {n:'RAPAX', nac:'ITA', a1:2005, a2:2016}, {n:'Charouz Racing System', nac:'TCH', a1:2017, a2:null}],
+      [{n:'Nartyia GP', nac:'IND', a1:1983, a2:1985}, {n:'Koiranen GP', nac:'FIN', a1:1986, a2:1995}, {n:'HRT', nac:'ESP', a1:1996, a2:2005}, {n:'Young Bulls', nac:'AUT', a1:2006, a2:null}],
+      [{n:'Audi', nac:'ALE', a1:1983, a2:1984}, {n:'Ford', nac:'EUA', a1:1985, a2:1994}, {n:'Sauber', nac:'SUI', a1:1995, a2:1999}, {n:'Footwork', nac:'GBR', a1:2000, a2:2008}, {n:'Carlin', nac:'GBR', a1:2009, a2:null}],
+      [{n:'Cosworth GP', nac:'GBR', a1:1983, a2:1986}, {n:'ART Grand Prix', nac:'FRA', a1:1987, a2:null}],
+      [{n:'Lotus', nac:'GBR', a1:1983, a2:1994}, {n:'Repco International', nac:'GBR', a1:1995, a2:1999}, {n:'Super Yokohama', nac:'JAP', a1:2000, a2:2007}, {n:'AsiaTech', nac:'MAL', a1:2008, a2:2013}, {n:'Russian Time', nac:'RUS', a1:2014, a2:2022}, {n:'Green Wings', nac:'GBR', a1:2023, a2:null}],
+      [{n:'Prema', nac:'ITA', a1:1983, a2:null}],
+      [{n:'Markel', nac:'AUT', a1:1983, a2:1990}, {n:'Campos Racing', nac:'ESP', a1:1991, a2:2009}, {n:'Alpine', nac:'FRA', a1:2010, a2:2020}, {n:'MP Motorsport', nac:'HOL', a1:2021, a2:null}],
+      [{n:'Aston Martin', nac:'GBR', a1:1983, a2:1997}, {n:'Addax Team', nac:'ESP', a1:1998, a2:2003}, {n:'Arden', nac:'GBR', a1:2004, a2:2016}, {n:'HWA Racing Lab', nac:'ALE', a1:2017, a2:null}]
+    ],
+    regulamentos: [
+      {era:'1984–1995', chassi:'Dallara PTG 04', motor:'Padrão aspirado F2', desc:'Primeira geração padronizada de chassi Dallara na era clássica da Fórmula 2.'},
+      {era:'1996–2003', chassi:'Mecachrome TT 05', motor:'Mecachrome', desc:'Transição para o pacote Mecachrome TT 05 durante a consolidação do campeonato.'},
+      {era:'2004–2005', chassi:'Stekei E10', motor:'Asiatech V6', desc:'Ciclo transitório com chassi Stekei E10 equipado com motor Asiatech V6.'},
+      {era:'2006–2008', chassi:'Rouen M09', motor:'Cosworth V6', desc:'Entrada da linha Rouen M09 combinada ao propulsor Cosworth V6.'},
+      {era:'2009–2012', chassi:'Rouen T-109', motor:'Cosworth V6', desc:'Evolução aerodinâmica e estrutural da plataforma Rouen com o modelo T-109.'},
+      {era:'2013', chassi:'Dallara E-M60', motor:'Cosworth V6.1', desc:'Retorno da Dallara como fornecedora de chassi em temporada ponte antes da era híbrida.'},
+      {era:'2014–2016', chassi:'Dallara E-D40', motor:'Chromatec EQ-V1 Híbrido', desc:'Estreia da motorização híbrida na categoria com a unidade Chromatec EQ-V1.'},
+      {era:'2017–2021', chassi:'Dallara F-D7', motor:'Chromatec Híbrido', desc:'Nova geração Dallara F-D7 acompanhando a modernização da F1.'},
+      {era:'2022–', chassi:'Efeito Solo + Halo', motor:'Chromatec EQH-2', desc:'Introdução do efeito solo, proteção Halo obrigatória e unidade de potência Chromatec EQH-2.'}
+    ]
+  },
+
+  f3: {
+    temporadas: [
+      {ano:1984, era:'Fórmula 3', p:'G. Caruzzi', nac:'BRA', eq:'Prema', pts:155, v:'M. Sarbolsko', vNac:'BUL', vEq:'Arden', vPts:154},
+      {ano:1985, era:'Fórmula 3', p:'R. Giraud', nac:'FRA', eq:'EuroBrun', pts:150, v:'T. Calvin', vNac:'CAN', vEq:'Prema', vPts:130},
+      {ano:1986, era:'Fórmula 3', p:'E. Martin', nac:'AUT', eq:'Ford', pts:142, v:'I. Lowes', vNac:'ALE', vEq:'Markel', vPts:126},
+      {ano:1987, era:'Fórmula 3', p:'M. Jordan', nac:'GBR', eq:'ART', pts:130, v:'M. Marchetti', vNac:'ITA', vEq:'EuroBrun', vPts:113},
+      {ano:1988, era:'Fórmula 3', p:'E. Sanchez', nac:'ESP', eq:'Lotus', pts:134, v:'M. Autodit', vNac:'HOL', vEq:'Markel', vPts:111},
+      {ano:1989, era:'Fórmula 3', p:'O. Piastri', nac:'AUS', eq:'ART', pts:146, v:'S. Coletti', vNac:'MON', vEq:'Prema', vPts:139},
+      {ano:1990, era:'Fórmula 3', p:'A. Strachwitz', nac:'ALE', eq:'Ford', pts:147, v:'G. Ashwood', vNac:'GBR', vEq:'DAMS', vPts:134},
+      {ano:1991, era:'Fórmula 3', p:'E. Margea', nac:'ARG', eq:'Coloni', pts:120, v:'F. Rejo', vNac:'URU', vEq:'Prema', vPts:119},
+      {ano:1992, era:'Fórmula 3', p:'R. Charouz', nac:'MON', eq:'Lotus', pts:133, v:'L. Bianchi', vNac:'BEL', vEq:'Ford', vPts:123},
+      {ano:1993, era:'Fórmula 3', p:'F. Cerran', nac:'FRA', eq:'Coloni', pts:142, v:'G. Majila', vNac:'SUE', vEq:'ART', vPts:136},
+      {ano:1994, era:'Fórmula 3', p:'E. Irvine', nac:'GBR', eq:'McLaren Jr Team', pts:127, v:'S. Sirotkin', vNac:'RUS', vEq:'ART GP', vPts:122},
+      {ano:1995, era:'Fórmula 3', p:'O. Herbert', nac:'GBR', eq:'McLaren Jr Team', pts:131, v:'T. Webb', vNac:'ALE', vEq:'Lamborghini Academia', vPts:130},
+      {ano:1996, era:'Fórmula 3', p:'N. Muller', nac:'ALE', eq:'McLaren Jr Team', pts:140, v:'B. Andler', vNac:'DIN', vEq:'Lamborghini Academia', vPts:130},
+      {ano:1997, era:'Fórmula 3', p:'V. Ghirelli', nac:'ITA', eq:'Lamborghini Academia', pts:147, v:'O. Ambruges', vNac:'FRA', vEq:'Coloni', vPts:131},
+      {ano:1998, era:'Fórmula 3', p:'A. Janozs', nac:'POL', eq:'Prema', pts:'129*', v:'S. Tankian', vNac:'ARM', vEq:'HRT', vPts:129, nota:'Desempate por nº de vitórias'},
+      {ano:1999, era:'Fórmula 3', p:'L. Piani', nac:'BRA', eq:'McLaren Jr Team', pts:141, v:'C. Daly', vNac:'EUA', vEq:'Prema', vPts:140},
+      {ano:2000, era:'Fórmula 3', p:'M. Emmier', nac:'AUT', eq:'ART', pts:147, v:'D. Boccolaci', vNac:'FRA', vEq:'Prema', vPts:139},
+      {ano:2001, era:'Fórmula 3', p:'A. Telli', nac:'ITA', eq:'Jenzer', pts:127, v:'A. Fontana', vNac:'SUI', vEq:'Campos Racing', vPts:124},
+      {ano:2002, era:'Fórmula 3', p:'M. Chevalier', nac:'FRA', eq:'Prema', pts:126, v:'J. Doohan', vNac:'GBR', vEq:'Coloni', vPts:112},
+      {ano:2003, era:'Fórmula 3', p:'M. Elias', nac:'BRA', eq:'ART', pts:124, v:'O. Askey', vNac:'EUA', vEq:'HRT', vPts:122},
+      {ano:2004, era:'Fórmula 3', p:'S. Mile', nac:'ITA', eq:'Trident', pts:141, v:'C. Williams', vNac:'AUS', vEq:'Prema', vPts:124},
+      {ano:2005, era:'Fórmula 3', p:'F. Ugran', nac:'ROM', eq:'Trident', pts:144, v:'G. Etan', vNac:'SUI', vEq:'Rapax', vPts:115},
+      {ano:2006, era:'Fórmula 3', p:'D. Pedrosa', nac:'POR', eq:'Prema', pts:125, v:'G. Vallejo', vNac:'ESP', vEq:'Prema', vPts:118},
+      {ano:2007, era:'Fórmula 3', p:'I. Vargas', nac:'PAR', eq:'ART', pts:145, v:'F. Wolthwein', vNac:'LIE', vEq:'Super Yokohama', vPts:128},
+      {ano:2008, era:'Fórmula 3', p:'T. Prenn', nac:'AUT', eq:'Prema', pts:153, v:'O. Wattson', vNac:'AUS', vEq:'Footwork', vPts:109},
+      {ano:2009, era:'Fórmula 3', p:'T. Nakajima', nac:'JAP', eq:'Asiatech', pts:130, v:'S. Guinther', vNac:'AUT', vEq:'Rapax', vPts:118},
+      {ano:2010, era:'Fórmula 3', p:'A. Petrunio', nac:'BRA', eq:'Young Bulls', pts:132, v:'S. Yoshira', vNac:'JAP', vEq:'Trident', vPts:120},
+      {ano:2011, era:'Fórmula 3', p:'A. Minnord', nac:'GBR', eq:'Arden', pts:135, v:'K. Illandy', vNac:'AFS', vEq:'Asiatech', vPts:118},
+      {ano:2012, era:'Fórmula 3', p:'D. Ricciardo', nac:'AUS', eq:'Young Bulls', pts:176, v:'G. Cadmin', vNac:'AUS', vEq:'Lancaster', vPts:142},
+      {ano:2013, era:'Fórmula 3', p:'H. Verrejas', nac:'MEX', eq:'Carlin', pts:174, v:'A. Biasi', vNac:'CHI', vEq:'Asiatech', vPts:138},
+      {ano:2014, era:'Fórmula 3', p:'K. Raikkonen', nac:'FIN', eq:'Alpine', pts:144, v:'J. Newgarden', vNac:'EUA', vEq:'Lancaster', vPts:131},
+      {ano:2015, era:'Fórmula 3', p:'M. Heinzer', nac:'SUI', eq:'Lancaster', pts:128, v:'A. Jara', vNac:'MEX', vEq:'Carlin', vPts:125},
+      {ano:2016, era:'Fórmula 3', p:'B. Saami', nac:'FIN', eq:'Young Bulls', pts:130, v:'P. Joebbes', vNac:'BEL', vEq:'DAMS', vPts:126},
+      {ano:2017, era:'GP3 Series', p:'P. Blansen', nac:'CAN', eq:'Carlin by India', pts:141, v:'G. Bertonni', vNac:'CAN', vEq:'Lender Motorsport', vPts:135, cc:'Carlin by India', ccNac:'IND', ccPts:235, vcc:'RBR Academy', vccNac:'AUT', vccPts:217},
+      {ano:2018, era:'GP3 Series', p:'M. Zimri', nac:'ISR', eq:'Pertamina', pts:175, v:'M. Ladesysan', vNac:'IDN', vEq:'Pertamina', vPts:163, cc:'Pertamina', ccNac:'MAL', ccPts:338, vcc:'Hitech Acer', vccNac:'CHN', vccPts:245},
+      {ano:2019, era:'GP3 Series', p:'M. Nelimos', nac:'CHI', eq:'DAMS', pts:213, v:'M. Long', vNac:'HKG', vEq:'Pertamina', vPts:187, cc:'Pertamina', ccNac:'MAL', ccPts:353, vcc:'DAMS F3', vccNac:'FRA', vccPts:310},
+      {ano:2020, era:'GP3 Series', p:'R. Neddinton', nac:'AUS', eq:'Carlin by India', pts:121, v:'M. Verstappen', vNac:'HOL', vEq:'RBR Academy', vPts:118, cc:'Carlin by India', ccNac:'IND', ccPts:203, vcc:'Lender Motorsport', vccNac:'GBR', vccPts:200},
+      {ano:2021, era:'GP3 Series', p:'M. Amiken', nac:'FIN', eq:'Lender Motorsport', pts:150, v:'P. Martono', vNac:'IDN', vEq:'Campos Racing', vPts:148, cc:'Lender Motorsport', ccNac:'GBR', ccPts:281, vcc:'ART Grand Prix', vccNac:'FRA', vccPts:238},
+      {ano:2022, era:'Fórmula 3', p:'H. Vincel', nac:'GBR', eq:'ART GP', pts:182, v:'T. Neveu', vNac:'CAN', vEq:'Prema F3', vPts:167, cc:'ART Grand Prix', ccNac:'FRA', ccPts:335, vcc:'RBR Academy', vccNac:'AUT', vccPts:263},
+      {ano:2023, era:'Fórmula 3', p:'M. Rosenberg', nac:'ISR', eq:'Pulse F3', pts:150, v:'F. Sampieri', vNac:'ITA', vEq:'Europe F3', vPts:145, cc:'Pulse F3', ccNac:'GBR', ccPts:264, vcc:'Dounel F3', vccNac:'SUI', vccPts:263},
+      {ano:2024, era:'Fórmula 3', p:'Will Pedersen', nac:'EUA', eq:'PHM Racing', pts:115, v:'Arvi Surya', vNac:'IND', vEq:'Pulse F3', vPts:88}
+    ],
+    top2024: [
+      {pos:1, p:'Will Pedersen', nac:'EUA', eq:'PHM Racing', pts:115},
+      {pos:2, p:'Arvi Surya', nac:'IND', eq:'Pulse F3', pts:88},
+      {pos:3, p:'Remi Allende', nac:'ESP', eq:'Campos', pts:86},
+      {pos:4, p:'Roone Jasmenen', nac:'FIN', eq:'Prema', pts:64},
+      {pos:5, p:'Irwin Ibarra', nac:'ARG', eq:'Pulse F3', pts:63},
+      {pos:6, p:'Kaspen Stuzka', nac:'POL', eq:'VAR', pts:61},
+      {pos:7, p:'Pedro Lazzaro', nac:'ITA', eq:'Prema', pts:58},
+      {pos:8, p:'Hugo Javi', nac:'ESP', eq:'Carlin', pts:52},
+      {pos:9, p:'Arno Kalevi', nac:'FIN', eq:'Carlin', pts:51},
+      {pos:10, p:'Ibd Jamali', nac:'KSA', eq:'Dounel', pts:50}
+    ],
+    construtoresTitulos: [
+      {nome:'Pertamina', nac:'MAL', t:2, anos:[2018,2019]},
+      {nome:'Carlin by India', nac:'IND', t:2, anos:[2017,2020]},
+      {nome:'Lender Motorsport', nac:'GBR', t:1, anos:[2021]},
+      {nome:'ART Grand Prix', nac:'FRA', t:1, anos:[2022]},
+      {nome:'Pulse F3', nac:'GBR', t:1, anos:[2023]}
+    ],
+    linhagens: [
+      [{n:'DAMS F3', nac:'FRA', a1:2017, a2:2019}, {n:'ART Grand Prix', nac:'FRA', a1:2020, a2:null}],
+      [{n:'Van Amersfoort', nac:'HOL', a1:2017, a2:null}],
+      [{n:'Prema F3', nac:'ITA', a1:2017, a2:null}],
+      [{n:'Renault Academy', nac:'FRA', a1:2017, a2:2019}, {n:'HWA Racing Lab', nac:'ALE', a1:2020, a2:null}],
+      [{n:'RBR Academy', nac:'AUT', a1:2017, a2:2022}, {n:'PHM Racing', nac:'GBR', a1:2023, a2:null}],
+      [{n:'Hitech Acer', nac:'TWA', a1:2017, a2:2022}, {n:'Pulse F3', nac:'GBR', a1:2023, a2:null}],
+      [{n:'Lender Motorsport', nac:'GBR', a1:2017, a2:2022}, {n:'Europa F3', nac:'ITA', a1:2023, a2:null}],
+      [{n:'Pertamina', nac:'MAL', a1:2017, a2:2021}, {n:'Dounel', nac:'SUI', a1:2022, a2:null}],
+      [{n:'Carlin by India', nac:'IND', a1:2017, a2:2021}, {n:'Carlin F3', nac:'GBR', a1:2022, a2:null}],
+      [{n:'Lancaster F3', nac:'EUA', a1:2017, a2:2019}, {n:'Campos Racing', nac:'ESP', a1:2020, a2:null}]
+    ]
+  },
+
+  f4i: {
+    temporadas: [
+      {ano:2005, p:'F. Monet', nac:'FRA', eq:'ART GP', pts:79, v:'X. Singer', vNac:'SUI', vEq:'Rapax', vPts:78},
+      {ano:2006, p:'F. Reguerza', nac:'URU', eq:'Footwork', pts:106, v:'D. Ilmonez', vNac:'COL', vEq:'Campos Racing', vPts:89},
+      {ano:2007, p:'M. Arturo', nac:'ARG', eq:'DAMS', pts:94, v:'J. Maria Lopez', vNac:'ARG', vEq:'Trident', vPts:93},
+      {ano:2008, p:'I. Van Niven', nac:'HOL', eq:'Prema', pts:85, v:'S. Yoshira', vNac:'JAP', vEq:'Trident', vPts:81},
+      {ano:2009, p:'I. Vinzee', nac:'IRL', eq:'Campos Racing', pts:110, v:'C. Borgerund', vNac:'DIN', vEq:'Asiatech', vPts:87},
+      {ano:2010, p:'M. Troyant', nac:'CAN', eq:'Alpine', pts:'72*', v:'J. Newgarden', vNac:'EUA', vEq:'Prema', vPts:72, nota:'Desempate'},
+      {ano:2011, p:'G. Hartii', nac:'FIN', eq:'Carlin', pts:98, v:'N. Filanez', vNac:'CHI', vEq:'Prema', vPts:90},
+      {ano:2012, p:'A. Marsh', nac:'GBR', eq:'Young Bulls', pts:82, v:'P. Luther', vNac:'AFS', vEq:'Prema', vPts:81},
+      {ano:2013, p:'A. Duvreyat', nac:'ARM', eq:'Prema', pts:89, v:'O. Xiang', vNac:'CHN', vEq:'Asiatech', vPts:87},
+      {ano:2014, p:'M. Zimri', nac:'ISR', eq:'ART', pts:102, v:'O. Middert', vNac:'AFS', vEq:'Carlin', vPts:80},
+      {ano:2015, p:'E. Truelzes', nac:'PAR', eq:'Carlin', pts:86, v:'A. Sarran', vNac:'ARG', vEq:'Young Bulls', vPts:85},
+      {ano:2016, p:'B. Ginhanez', nac:'URU', eq:'DAMS', pts:'82*', v:'M. Helder', vNac:'CAN', vEq:'Lancaster', vPts:82, nota:'Desempate'},
+      {ano:2017, p:'I. McOllen', nac:'GBR', eq:'Lancaster F4', pts:106, v:'M. Schiavincho', vNac:'ITA', vEq:'Prema F4', vPts:86},
+      {ano:2018, p:'R. Loganis', nac:'CAN', eq:'DAMS', pts:120, v:'P. Damies', vNac:'JAM', vEq:'Van Amersfoort', vPts:104},
+      {ano:2019, p:'M. Verstappen', nac:'HOL', eq:'RBR Academy', pts:125, v:'E. Cicillian', vNac:'CAN', vEq:'Renault Academy', vPts:124},
+      {ano:2020, p:'H. Ericsson', nac:'SUE', eq:'Carlin by India', pts:102, v:'B. Avillano', vNac:'MEX', vEq:'Van Amersfoort', vPts:96},
+      {ano:2021, p:'P. Lopez', nac:'AND', eq:'Jenzer Motorsport', pts:102, v:'J. Perotti', vNac:'COL', vEq:'Van Amersfoort', vPts:95},
+      {ano:2022, p:'R. Jasmenen', nac:'FIN', eq:'NitroFIN', pts:93, v:'A. Hajur', vNac:'TUR', vEq:'Hitech Acer', vPts:85},
+      {ano:2023, p:'W. Pedersen', nac:'EUA', eq:'VC Britsh', pts:106, v:'R. Allende', vNac:'ESP', vEq:'AC Racing F4', vPts:105}
+    ],
+    linhagens: [
+      [{n:'Van Amersfoort', nac:'HOL', a1:2017, a2:null}],
+      [{n:'Prema', nac:'ITA', a1:2017, a2:null}],
+      [{n:'Renault Academy', nac:'FRA', a1:2017, a2:2019}, {n:'Jenzer Motorsport', nac:'SUI', a1:2020, a2:2023}, {n:'Beta Racing', nac:'GBR', a1:2024, a2:null}],
+      [{n:'Hitech Acer', nac:'TWA', a1:2017, a2:2023}, {n:'American Racing Eng.', nac:'EUA', a1:2024, a2:null}],
+      [{n:'Pertamina', nac:'MAL', a1:2017, a2:2021}, {n:'VC Britsh', nac:'GBR', a1:2022, a2:null}],
+      [{n:'Carlin by India', nac:'GBR', a1:2017, a2:2021}, {n:'NitroFIN', nac:'FIN', a1:2022, a2:null}],
+      [{n:'Lancaster F4', nac:'EUA', a1:2017, a2:2019}, {n:'AC Racing F4', nac:'ESP', a1:2020, a2:null}]
+    ]
+  },
+
+  sel: {
+    americas: [
+      {ano:2005, p:'F. Reguerza', nac:'URU', pts:78, v:'M. Rossini', vNac:'BRA', vPts:67},
+      {ano:2006, p:'B. Di Grassi', nac:'BRA', pts:56, v:'E. Reina', vNac:'PAR', vPts:54},
+      {ano:2007, p:'Z. Mackenzie', nac:'EUA', pts:72, v:'D. Tullan', vNac:'CHI', vPts:70},
+      {ano:2008, p:'A. Petrunio', nac:'BRA', pts:63, v:'T. Filingham', vNac:'CAN', vPts:50},
+      {ano:2009, p:'L. Herrera', nac:'COL', pts:84, v:'J. Newgarden', vNac:'EUA', vPts:78},
+      {ano:2010, p:'F. Massa', nac:'BRA', pts:54, v:'L. Diemelo', vNac:'CHI', vPts:49},
+      {ano:2011, p:'E. Pestellis', nac:'CHI', pts:66, v:'F. Blizios', vNac:'URU', vPts:59},
+      {ano:2012, p:'S. Eksel', nac:'IVB', pts:56, v:'G. Villeneuve', vNac:'CAN', vPts:54},
+      {ano:2013, p:'H. Limazos', nac:'CHI', pts:78, v:'L. Hirro', vNac:'MEX', vPts:58},
+      {ano:2014, p:'A. Martir', nac:'VEN', pts:75, v:'A. Sarran', vNac:'ARG', vPts:60},
+      {ano:2015, p:'A. Lescimos', nac:'MEX', pts:'59*', v:'B. Mezos', vNac:'CHI', vPts:59, nota:'Desempate'},
+      {ano:2016, p:'L. Gomes', nac:'BRA', pts:55, v:'L. Mitre', vNac:'BRA', vPts:52},
+      {ano:2017, p:'P. Damies', nac:'JAM', pts:61, v:'M. Nelimos', vNac:'CHI', vPts:52},
+      {ano:2018, p:'J. Blanco', nac:'MEX', pts:61, v:'E. Cicillian', vNac:'CAN', vPts:54},
+      {ano:2019, p:'B. Avillano', nac:'MEX', pts:70, v:'R. Demers', vNac:'CAN', vPts:68},
+      {ano:2020, p:'N. Persing', nac:'EUA', pts:75, v:'W. Myers', vNac:'JAM', vPts:66},
+      {ano:2021, p:'F. Moralez', nac:'ARG', pts:62, v:'H. Metizo', vNac:'PAR', vPts:50},
+      {ano:2022, p:'P. Leguizamán', nac:'ARG', pts:62, v:'I. Lammers', vNac:'EUA', vPts:51},
+      {ano:2023, p:'K. Westing', nac:'EUA', pts:58, v:'P. Luna', vNac:'ARG', vPts:53}
+    ],
+    europa: [
+      {ano:2005, p:'I. Taseeike', nac:'FIN', pts:76, v:'B. Loucette', vNac:'FRA', vPts:69},
+      {ano:2006, p:'S. Guinther', nac:'AUT', pts:68, v:'I. Dubronik', vNac:'TCH', vPts:58},
+      {ano:2007, p:'H. Sodderstrom', nac:'SUE', pts:59, v:'I. Van Niven', vNac:'HOL', vPts:55},
+      {ano:2008, p:'C. Garcia', nac:'ESP', pts:60, v:'I. Vinzee', vNac:'IRL', vPts:55},
+      {ano:2009, p:'V. Bottas', nac:'FIN', pts:80, v:'J. Algarve', vNac:'POR', vPts:79},
+      {ano:2010, p:'G. Hartii', nac:'FIN', pts:75, v:'D. Nideri', vNac:'ITA', vPts:74},
+      {ano:2011, p:'K. Raikkonen', nac:'FIN', pts:56, v:'S. Gyrniz', vNac:'POL', vPts:52},
+      {ano:2012, p:'P. Merata', nac:'ITA', pts:63, v:'D. Bertrand', vNac:'FRA', vPts:62},
+      {ano:2013, p:'M. Kerts', nac:'ALE', pts:64, v:'V. Reggi', vNac:'ITA', vPts:60},
+      {ano:2014, p:'A. Nuurmi', nac:'FIN', pts:67, v:'G. Mullest', vNac:'SUE', vPts:60},
+      {ano:2015, p:'T. Lazlo', nac:'HUN', pts:82, v:'M. Amiken', vNac:'FIN', vPts:50},
+      {ano:2016, p:'T. Lefbreve', nac:'FRA', pts:60, v:'H. Tielemen', vNac:'SUI', vPts:50},
+      {ano:2017, p:'T. Gerter', nac:'ALE', pts:66, v:'A. Quinn', vNac:'GBR', vPts:61},
+      {ano:2018, p:'T. Pedrokos', nac:'GRE', pts:80, v:'J. Lester', vNac:'GBR', vPts:51},
+      {ano:2020, p:'C. Stevenson', nac:'GBR', pts:59, v:'L. Richer', vNac:'FRA', vPts:48},
+      {ano:2021, p:'B. Badoer', nac:'ITA', pts:74, v:'D. Maciá', vNac:'ESP', vPts:60},
+      {ano:2022, p:'P. Lazzaro', nac:'ITA', pts:56, v:'B. Aubin', vNac:'BEL', vPts:51},
+      {ano:2023, p:'G. Hodza', nac:'ESV', pts:61, v:'E. Ischler', vNac:'SUI', vPts:60}
+    ],
+    afasoc: [
+      {ano:2005, p:'O. Wattson', nac:'AUS', pts:86, v:'W. Komarakul', vNac:'TAI', vPts:84},
+      {ano:2006, p:'E. Prituan', nac:'IDN', pts:'68*', v:'H. Collinson', vNac:'AUS', vPts:68, nota:'Desempate'},
+      {ano:2007, p:'I. Idkeyan', nac:'VAN', pts:56, v:'T. Cebraim', vNac:'TAI', vPts:52},
+      {ano:2008, p:'C. Melaise', nac:'AUS', pts:70, v:'K. Fernando', vNac:'FIL', vPts:58},
+      {ano:2009, p:'D. Al Thamsi', nac:'BHR', pts:84, v:'O. Naylentad', vNac:'ARM', vPts:67},
+      {ano:2010, p:'D. Loyer', nac:'AUS', pts:63, v:'O. Carswell', vNac:'NZL', vPts:47},
+      {ano:2011, p:'P. Luther', nac:'AFS', pts:55, v:'L. Yang', vNac:'KOR', vPts:53},
+      {ano:2012, p:'M. Al Khassi', nac:'KSA', pts:66, v:'S. Feewek', vNac:'TAI', vPts:59},
+      {ano:2013, p:'L. Peerhe', nac:'CIN', pts:71, v:'H. Zhang', vNac:'CHN', vPts:59},
+      {ano:2014, p:'F. Ninjeman', nac:'IND', pts:77, v:'M. Hyman', vNac:'AFS', vPts:63},
+      {ano:2015, p:'L. Lawson', nac:'NZL', pts:52, v:'D. Kemalyan', vNac:'ARM', vPts:48},
+      {ano:2016, p:'T. Fredd', nac:'AFS', pts:60, v:'N. Razak', vNac:'MAL', vPts:56},
+      {ano:2017, p:'I. Nahari', nac:'JAP', pts:64, v:'T. Fekir', vNac:'TUR', vPts:46},
+      {ano:2018, p:'P. Martono', nac:'IDN', pts:62, v:'R. Komikado', vNac:'JAP', vPts:58},
+      {ano:2019, p:'L. Tawfiki', nac:'EGI', pts:73, v:'I. Harare', vNac:'ISR', vPts:68},
+      {ano:2020, p:'E. Sonmez', nac:'TUR', pts:64, v:'W. Hashim', vNac:'CIN', vPts:55},
+      {ano:2021, p:'M. Mahaveer', nac:'IND', pts:51, v:'I. Jamali', vNac:'KSA', vPts:44},
+      {ano:2022, p:'Z. Yahzu', nac:'CHN', pts:59, v:'A. Eldever', vNac:'AFS', vPts:49},
+      {ano:2023, p:'N. Sharpen', nac:'AUS', pts:'52*', v:'M. Sesarú', vNac:'TUR', vPts:52, nota:'Desempate'}
+    ]
+  }
+};
+
+let BDATA = null;
+function getBaseData() {
+  if (BDATA) return BDATA;
+  const saved = store.get('sff1.edit.B', null);
+  BDATA = saved || JSON.parse(JSON.stringify(DEFAULT_BASE_DATA));
+  return BDATA;
+}
+
+function baseCountryName(code) {
+  return (H && H.PAIS && H.PAIS[code]) || BASE_PAIS[code] || code || '';
+}
+function baseIso(code) {
+  return (H && H.ISO && H.ISO[code]) || BASE_ISO[code] || '';
+}
+function baseFlg(code) {
+  const iso = baseIso(code);
+  return iso ? `<img class="flg" src="https://flagcdn.com/w40/${esc(iso)}.png" alt="" width="20" height="14" loading="lazy" title="${esc(baseCountryName(code))}">` : '';
+}
+function baseNat(code) {
+  if (!code) return '';
+  const iso = baseIso(code);
+  if (X && X.N && X.N[code]) return nat(iso, code);
+  return `${baseFlg(code)}<span class="natcode" title="${esc(baseCountryName(code))}">${esc(code)}</span>`;
+}
+
+/* Faz o cruzamento automático de pilotos da base que correram na Fórmula 1 */
+function matchF1Driver(name, nac) {
+  if (!H || !H.P || !name) return null;
+  if (!X._basePIdx) {
+    X._basePIdx = {full: new Map(), initSur: new Map()};
+    for (const p of H.P) {
+      const full = norm(`${p.n || ''} ${p.s || ''}`).trim();
+      const sur = norm(p.s || '').trim();
+      const init = norm((p.n || '')[0] || '');
+      if (full) X._basePIdx.full.set(full, p);
+      if (init && sur) {
+        const k = `${init}.${sur}`;
+        if (!X._basePIdx.initSur.has(k)) X._basePIdx.initSur.set(k, []);
+        X._basePIdx.initSur.get(k).push(p);
+      }
+    }
+  }
+  const n = norm(name).replace(/\s+/g, ' ').trim();
+  if (X._basePIdx.full.has(n)) return X._basePIdx.full.get(n);
+  const m = n.match(/^([a-z])\.?\s+(.+)$/);
+  if (m) {
+    const cands = X._basePIdx.initSur.get(`${m[1]}.${m[2]}`);
+    if (cands && cands.length === 1) return cands[0];
+    if (cands && cands.length > 1 && nac) {
+      const byNac = cands.find(c => c.nac === nac);
+      if (byNac) return byNac;
+    }
+  }
+  return null;
+}
+
+function baseDriver(name, nac) {
+  if (!name) return '<span class="muted">—</span>';
+  const f1 = matchF1Driver(name, nac);
+  const fHtml = baseFlg(nac);
+  if (f1) {
+    return `${fHtml}<a href="#/piloto/${f1.id}" class="${champCls(f1)}" title="Ver ficha na Fórmula 1 (${esc(pRaw(f1))})">${esc(name)}</a> <span class="f1-tag" title="Disputou a Fórmula 1">F1</span>`;
+  }
+  return `${fHtml}<span>${esc(name)}</span>`;
+}
+
+function baseTabs(cur) {
+  const cats = [
+    ['f2', 'Fórmula 2 / GP2'],
+    ['f3', 'Fórmula 3 / GP3'],
+    ['f4-internacional', 'F4 Internacional'],
+    ['seletivas', 'Seletivas (F4 Regionais)']
+  ];
+  return `<div class="contenttab base-catbar">${cats.map(([k, l]) => k === cur ? `<span class="on">${l}</span>` : `<a href="#/${k}">${l}</a>`).join('')}</div>`;
+}
+
+function baseSubTabs(basePath, items, cur) {
+  return `<div class="alpha base-subtabs">${items.map(([k, l]) => `<a href="#/${basePath}${k ? '/' + k : ''}" class="${k === cur ? 'Fav' : ''}">${l}</a>`).join('')}</div>`;
+}
+
+function baseNationAgg(rows) {
+  const m = new Map();
+  for (const r of rows) {
+    if (!r.nac) continue;
+    if (!m.has(r.nac)) m.set(r.nac, {nac: r.nac, t: 0, list: []});
+    const o = m.get(r.nac);
+    o.t++;
+    o.list.push(`${r.ano} ${r.p}`);
+  }
+  return [...m.values()].sort((a, b) => b.t - a.t || baseCountryName(a.nac).localeCompare(baseCountryName(b.nac), 'pt'));
+}
+
+function renderBaseLineages(slots, label) {
+  const names = new Set(slots.flat().map(e => norm(e.n))).size;
+  const card = (L, k) => `<div class="lincard"><h5>Vaga <b>${k + 1}</b> <span class="muted">· ${L.length} nome(s)</span></h5><ol class="linlist">${L.map(e => `<li>${baseFlg(e.nac)}<span><b>${esc(e.n)}</b></span><span class="mono small muted">${span(e.a1, e.a2)}</span></li>`).join('')}</ol></div>`;
+  return `<p class="subtitle">Sucessão das ${slots.length} vagas do grid da ${esc(label)} (${names} identidades registradas nos documentos).</p><div class="lingrid">${slots.map(card).join('')}</div>`;
+}
+
+/* ==================== PÁGINA FÓRMULA 2 / GP2 ==================== */
+function pageF2(sub = '') {
+  const B = getBaseData().f2;
+  const subs = [
+    ['', 'Campeões (1983–2024)'],
+    ['construtores', 'Construtores'],
+    ['pilotos', 'Pilotos (Vitórias & Poles)'],
+    ['linhagens', 'Linhagens (10 vagas)'],
+    ['nacoes', 'Nações'],
+    ['regulamentos', 'Regulamentos & Chassis']
+  ];
+  const cur = subs.some(s => s[0] === sub) ? sub : '';
+  setChrome('Fórmula 2 / GP2', {href:'#/seletivas', text:'Seletivas'}, {href:'#/f3', text:'Fórmula 3 / GP3'}, 'base');
+
+  let body = '';
+  if (cur === '') {
+    const camps = B.campeoes.slice().sort((a, b) => b.ano - a.ano);
+    const nNacs = new Set(B.campeoes.map(c => c.nac)).size;
+    const f1Grads = B.campeoes.filter(c => matchF1Driver(c.p, c.nac)).length;
+    body = `
+    <div class="base-kpis">
+      <div class="bkpi"><b>${B.campeoes.length}</b><span>Temporadas (1983–2024)</span></div>
+      <div class="bkpi"><b>${B.construtoresTitulos.length}</b><span>Construtores campeões</span></div>
+      <div class="bkpi"><b>${nNacs}</b><span>Nações campeãs</span></div>
+      <div class="bkpi"><b>${f1Grads}</b><span>Campeões que chegaram à F1</span></div>
+    </div>
+    <div class="homebloc base-standings">
+      <span class="label-right">Classificação Final · F2 2024</span>
+      <h4>Temporada <b>2024 — Top 10 Pilotos</b></h4>
+      ${tblw('<th>Pos</th><th>Piloto</th><th>Equipe</th><th class="num">Pts</th>', B.top2024.map(r => `<tr>
+        <td class="pos ${r.pos===1?'p1':r.pos===2?'p2':r.pos===3?'p3':''}">${r.pos}º</td>
+        <td>${baseDriver(r.p, r.nac)}${r.rookie ? ' <span class="rk-tag">Rookie</span>' : ''}</td>
+        <td>${esc(r.eq)}</td>
+        <td class="num"><b>${r.pts}</b></td>
+      </tr>`).join(''))}
+    </div>
+    <p class="subtitle">Cronologia completa dos campeões de pilotos (1983–2024) e construtores (1983–2023) da Fórmula 2 / GP2. Pilotos com selo <span class="f1-tag">F1</span> possuem ficha na Fórmula 1.</p>
+    ${tblw('<th>Ano</th><th>Campeão de Pilotos</th><th>País</th><th>Construtor Campeão</th>', camps.map(r => `<tr>
+      <td class="mono"><b>${r.ano}</b></td>
+      <td>${baseDriver(r.p, r.nac)}${r.pts ? ` <span class="small muted">(${esc(r.eq || '')} · ${r.pts} pts)</span>` : ''}</td>
+      <td>${baseNat(r.nac)}</td>
+      <td>${r.cc ? `${baseFlg(r.ccNac)}<span>${esc(r.cc)}</span>` : '<span class="muted">—</span>'}</td>
+    </tr>`).join(''))}
+    <p class="small muted" style="margin-top:6px">Nota: A ficha de construtores campeões dos documentos cobre até 2023 (com 2008 sem registro na folha-resumo). Os dados de 2024 vêm da Classificação Final F2 2024.</p>`;
+  } else if (cur === 'construtores') {
+    body = `
+    <div class="two-col">
+      <div>
+        <h4>Títulos de <b>Construtores</b> (1983–2023)</h4>
+        ${tblw('<th>Pos</th><th>Construtor</th><th class="num">Títulos</th><th>Temporadas</th>', B.construtoresTitulos.map((c, i) => `<tr>
+          <td class="pos ${i===0?'p1':i===1?'p2':i===2?'p3':''}">${i + 1}º</td>
+          <td>${baseFlg(c.nac)}<b>${esc(c.nome)}</b></td>
+          <td class="num"><b>${c.t}</b></td>
+          <td class="small muted">${c.anos.join(', ')}</td>
+        </tr>`).join(''))}
+      </div>
+      <div>
+        <h4>Vitórias e Poles — <b>Todos os Construtores</b> (${B.construtoresStats.length})</h4>
+        ${tblw('<th>#</th><th>Construtor</th><th class="num">Tít</th><th class="num">Vit</th><th class="num">Poles</th>', B.construtoresStats.map((c, i) => `<tr>
+          <td class="pos">${i + 1}</td>
+          <td>${baseFlg(c.nac)}${esc(c.nome)}</td>
+          <td class="num">${c.t || '<span class="muted">—</span>'}</td>
+          <td class="num"><b>${c.v}</b></td>
+          <td class="num">${c.p}</td>
+        </tr>`).join(''))}
+      </div>
+    </div>`;
+  } else if (cur === 'pilotos') {
+    body = `
+    <p class="subtitle">Maiores vencedores (4+ vitórias) e recordistas de pole positions (5+ poles) na história da Fórmula 2 / GP2 (documentos até 2023).</p>
+    <div class="two-col">
+      <div>
+        <h4>Mais <b>Vitórias</b></h4>
+        ${tblw('<th>Pos</th><th>Piloto</th><th>País</th><th class="num">Vitórias</th>', B.pilotosVitorias.map((r, i) => `<tr>
+          <td class="pos ${i===0?'p1':i===1?'p2':i===2?'p3':''}">${i + 1}º</td>
+          <td>${baseDriver(r.p, r.nac)}</td>
+          <td>${baseNat(r.nac)}</td>
+          <td class="num"><b>${r.n}</b></td>
+        </tr>`).join(''))}
+      </div>
+      <div>
+        <h4>Mais <b>Pole Positions</b></h4>
+        ${tblw('<th>Pos</th><th>Piloto</th><th>País</th><th class="num">Poles</th>', B.pilotosPoles.map((r, i) => `<tr>
+          <td class="pos ${i===0?'p1':i===1?'p2':i===2?'p3':''}">${i + 1}º</td>
+          <td>${baseDriver(r.p, r.nac)}</td>
+          <td>${baseNat(r.nac)}</td>
+          <td class="num"><b>${r.n}</b></td>
+        </tr>`).join(''))}
+      </div>
+    </div>`;
+  } else if (cur === 'linhagens') {
+    body = renderBaseLineages(B.linhagens, 'Fórmula 2 / GP2 (desde 1983)');
+  } else if (cur === 'nacoes') {
+    const agg = baseNationAgg(B.campeoes);
+    body = `<p class="subtitle">Títulos de pilotos da Fórmula 2 / GP2 agrupados por nacionalidade (${agg.length} países, 1983–2024).</p>
+    ${tblw('<th>Pos</th><th>Nação</th><th class="num">Títulos</th><th>Campeões</th>', agg.map((n, i) => `<tr>
+      <td class="pos ${i===0?'p1':i===1?'p2':i===2?'p3':''}">${i + 1}º</td>
+      <td>${baseFlg(n.nac)}<b>${esc(baseCountryName(n.nac))}</b> <span class="muted small">(${esc(n.nac)})</span></td>
+      <td class="num"><b>${n.t}</b></td>
+      <td class="small">${esc(n.list.join(' · '))}</td>
+    </tr>`).join(''))}`;
+  } else if (cur === 'regulamentos') {
+    body = `<p class="subtitle">Evolução técnica de chassis, motores e regulamentos da Fórmula 2 / GP2 desde 1984.</p>
+    <div class="lingrid">${B.regulamentos.map(r => `<div class="lincard base-reg-card">
+      <h5><span class="era-tag">${esc(r.era)}</span> <b>${esc(r.chassi)}</b></h5>
+      <p class="small"><b>Motor:</b> ${esc(r.motor)}</p>
+      <p class="small muted" style="margin-top:4px">${esc(r.desc)}</p>
+    </div>`).join('')}</div>`;
+  }
+
+  return baseTabs('f2') + baseSubTabs('f2', subs, cur) + body;
+}
+
+/* ==================== PÁGINA FÓRMULA 3 / GP3 ==================== */
+function pageF3(sub = '') {
+  const B = getBaseData().f3;
+  const subs = [
+    ['', 'Temporadas (1984–2024)'],
+    ['construtores', 'Construtores (2017–2023)'],
+    ['linhagens', 'Linhagens (10 vagas)'],
+    ['nacoes', 'Nações']
+  ];
+  const cur = subs.some(s => s[0] === sub) ? sub : '';
+  setChrome('Fórmula 3 / GP3 Series', {href:'#/f2', text:'Fórmula 2 / GP2'}, {href:'#/f4-internacional', text:'F4 Internacional'}, 'base');
+
+  let body = '';
+  if (cur === '') {
+    const temps = B.temporadas.slice().sort((a, b) => b.ano - a.ano);
+    const nNacs = new Set(B.temporadas.map(t => t.nac)).size;
+    const f1Grads = B.temporadas.filter(t => matchF1Driver(t.p, t.nac)).length;
+    body = `
+    <div class="base-kpis">
+      <div class="bkpi"><b>${B.temporadas.length}</b><span>Temporadas (1984–2024)</span></div>
+      <div class="bkpi"><b>3 eras</b><span>F3 (84–16) · GP3 (17–21) · F3 (22–)</span></div>
+      <div class="bkpi"><b>${nNacs}</b><span>Nações campeãs</span></div>
+      <div class="bkpi"><b>${f1Grads}</b><span>Campeões na F1</span></div>
+    </div>
+    <div class="homebloc base-standings">
+      <span class="label-right">Classificação Final · FIA F3 2024</span>
+      <h4>Temporada <b>2024 — Top 10 Pilotos</b></h4>
+      ${tblw('<th>Pos</th><th>Piloto</th><th>Equipe</th><th class="num">Pts</th>', B.top2024.map(r => `<tr>
+        <td class="pos ${r.pos===1?'p1':r.pos===2?'p2':r.pos===3?'p3':''}">${r.pos}º</td>
+        <td>${baseDriver(r.p, r.nac)}</td>
+        <td>${esc(r.eq)}</td>
+        <td class="num"><b>${r.pts}</b></td>
+      </tr>`).join(''))}
+    </div>
+    <p class="subtitle">Histórico completo temporada a temporada da Fórmula 3 (1984–2016, 2022–2024) e GP3 Series (2017–2021). O campeonato de construtores passou a ser disputado em 2017.</p>
+    ${tblw('<th>Ano</th><th>Era</th><th>Campeão (Equipe · Pts)</th><th>Vice-Campeão (Equipe · Pts)</th><th>Construtor Campeão</th>', temps.map(r => `<tr>
+      <td class="mono"><b>${r.ano}</b></td>
+      <td><span class="era-tag ${r.era==='GP3 Series'?'gp3':''}">${esc(r.era)}</span></td>
+      <td>${baseDriver(r.p, r.nac)}<div class="small muted">${esc(r.eq)} · <b>${esc(r.pts)} pts</b>${r.nota ? ` (${esc(r.nota)})` : ''}</div></td>
+      <td>${baseDriver(r.v, r.vNac)}<div class="small muted">${esc(r.vEq)} · ${esc(r.vPts)} pts</div></td>
+      <td>${r.cc ? `${baseFlg(r.ccNac)}<b>${esc(r.cc)}</b> <span class="small muted">(${r.ccPts} pts)</span>` : '<span class="muted">—</span>'}</td>
+    </tr>`).join(''))}`;
+  } else if (cur === 'construtores') {
+    const ccSeasons = B.temporadas.filter(t => t.cc).sort((a, b) => b.ano - a.ano);
+    body = `
+    <div class="two-col">
+      <div>
+        <h4>Títulos de <b>Construtores</b> (desde 2017)</h4>
+        ${tblw('<th>Pos</th><th>Construtor</th><th class="num">Títulos</th><th>Temporadas</th>', B.construtoresTitulos.map((c, i) => `<tr>
+          <td class="pos ${i===0?'p1':i===1?'p2':i===2?'p3':''}">${i + 1}º</td>
+          <td>${baseFlg(c.nac)}<b>${esc(c.nome)}</b></td>
+          <td class="num"><b>${c.t}</b></td>
+          <td class="small muted">${c.anos.join(', ')}</td>
+        </tr>`).join(''))}
+      </div>
+      <div>
+        <h4>Disputa de <b>Construtores por Ano</b></h4>
+        ${tblw('<th>Ano</th><th>Campeão</th><th class="num">Pts</th><th>Vice-Campeão</th><th class="num">Pts</th>', ccSeasons.map(r => `<tr>
+          <td class="mono"><b>${r.ano}</b></td>
+          <td>${baseFlg(r.ccNac)}<b>${esc(r.cc)}</b></td>
+          <td class="num"><b>${r.ccPts}</b></td>
+          <td>${baseFlg(r.vccNac)}${esc(r.vcc)}</td>
+          <td class="num">${r.vccPts}</td>
+        </tr>`).join(''))}
+      </div>
+    </div>`;
+  } else if (cur === 'linhagens') {
+    body = renderBaseLineages(B.linhagens, 'Fórmula 3 / GP3 Series (desde 2017)');
+  } else if (cur === 'nacoes') {
+    const agg = baseNationAgg(B.temporadas);
+    body = `<p class="subtitle">Títulos de pilotos da Fórmula 3 / GP3 por nacionalidade (${agg.length} países, 1984–2024).</p>
+    ${tblw('<th>Pos</th><th>Nação</th><th class="num">Títulos</th><th>Campeões</th>', agg.map((n, i) => `<tr>
+      <td class="pos ${i===0?'p1':i===1?'p2':i===2?'p3':''}">${i + 1}º</td>
+      <td>${baseFlg(n.nac)}<b>${esc(baseCountryName(n.nac))}</b> <span class="muted small">(${esc(n.nac)})</span></td>
+      <td class="num"><b>${n.t}</b></td>
+      <td class="small">${esc(n.list.join(' · '))}</td>
+    </tr>`).join(''))}`;
+  }
+
+  return baseTabs('f3') + baseSubTabs('f3', subs, cur) + body;
+}
+
+/* ==================== PÁGINA FÓRMULA 4 INTERNACIONAL ==================== */
+function pageF4Int(sub = '') {
+  const B = getBaseData().f4i;
+  const subs = [
+    ['', 'Temporadas (2005–2023)'],
+    ['linhagens', 'Linhagens (7 vagas)'],
+    ['nacoes', 'Nações']
+  ];
+  const cur = subs.some(s => s[0] === sub) ? sub : '';
+  setChrome('Fórmula 4 Internacional', {href:'#/f3', text:'Fórmula 3 / GP3'}, {href:'#/seletivas', text:'Seletivas'}, 'base');
+
+  let body = '';
+  if (cur === '') {
+    const temps = B.temporadas.slice().sort((a, b) => b.ano - a.ano);
+    const nNacs = new Set(B.temporadas.map(t => t.nac)).size;
+    body = `
+    <div class="base-kpis">
+      <div class="bkpi"><b>${B.temporadas.length}</b><span>Temporadas (2005–2023)</span></div>
+      <div class="bkpi"><b>${nNacs}</b><span>Nações campeãs</span></div>
+      <div class="bkpi"><b>${B.linhagens.length}</b><span>Vagas oficiais (desde 2017)</span></div>
+      <div class="bkpi"><b>2</b><span>Decisões no desempate (2010, 2016)</span></div>
+    </div>
+    <p class="subtitle">Campeões e vice-campeões da Fórmula 4 Internacional desde a criação da categoria em 2005. Asterisco (*) indica título decidido nos critérios de desempate.</p>
+    ${tblw('<th>Ano</th><th>Campeão</th><th>Equipe</th><th class="num">Pts</th><th>Vice-Campeão</th><th>Equipe</th><th class="num">Pts</th>', temps.map(r => `<tr>
+      <td class="mono"><b>${r.ano}</b></td>
+      <td>${baseDriver(r.p, r.nac)}</td>
+      <td class="small">${esc(r.eq)}</td>
+      <td class="num"><b>${esc(r.pts)}</b></td>
+      <td>${baseDriver(r.v, r.vNac)}</td>
+      <td class="small">${esc(r.vEq)}</td>
+      <td class="num">${esc(r.vPts)}</td>
+    </tr>`).join(''))}`;
+  } else if (cur === 'linhagens') {
+    body = renderBaseLineages(B.linhagens, 'Fórmula 4 Internacional (desde 2017)');
+  } else if (cur === 'nacoes') {
+    const agg = baseNationAgg(B.temporadas);
+    body = `<p class="subtitle">Títulos da Fórmula 4 Internacional por nacionalidade (${agg.length} países, 2005–2023).</p>
+    ${tblw('<th>Pos</th><th>Nação</th><th class="num">Títulos</th><th>Campeões</th>', agg.map((n, i) => `<tr>
+      <td class="pos ${i===0?'p1':i===1?'p2':i===2?'p3':''}">${i + 1}º</td>
+      <td>${baseFlg(n.nac)}<b>${esc(baseCountryName(n.nac))}</b> <span class="muted small">(${esc(n.nac)})</span></td>
+      <td class="num"><b>${n.t}</b></td>
+      <td class="small">${esc(n.list.join(' · '))}</td>
+    </tr>`).join(''))}`;
+  }
+
+  return baseTabs('f4-internacional') + baseSubTabs('f4-internacional', subs, cur) + body;
+}
+
+/* ==================== PÁGINA SELETIVAS (F4 REGIONAIS) ==================== */
+function pageSeletivas(sub = '') {
+  const S = getBaseData().sel;
+  const subs = [
+    ['', 'Visão Geral (3 Regionais)'],
+    ['americas', 'Regional Américas'],
+    ['europa', 'Regional Europa'],
+    ['af-as-oc', 'Ásia-África-Oceania'],
+    ['nacoes', 'Nações (Consolidado)']
+  ];
+  const cur = subs.some(s => s[0] === sub) ? sub : '';
+  setChrome('Seletivas — F4 Regionais', {href:'#/f4-internacional', text:'F4 Internacional'}, {href:'#/f2', text:'Fórmula 2 / GP2'}, 'base');
+
+  const renderRegion = (rows, title, note = '') => {
+    const sorted = rows.slice().sort((a, b) => b.ano - a.ano);
+    const agg = baseNationAgg(rows);
+    return `
+    <p class="subtitle">${esc(title)} (${rows.length} temporadas).${note ? ' ' + esc(note) : ''}</p>
+    <div class="two-col">
+      <div>
+        <h4>Campeões e <b>Vice-Campeões</b></h4>
+        ${tblw('<th>Ano</th><th>Campeão</th><th class="num">Pts</th><th>Vice-Campeão</th><th class="num">Pts</th>', sorted.map(r => `<tr>
+          <td class="mono"><b>${r.ano}</b></td>
+          <td>${baseDriver(r.p, r.nac)}</td>
+          <td class="num"><b>${esc(r.pts)}</b></td>
+          <td>${baseDriver(r.v, r.vNac)}</td>
+          <td class="num">${esc(r.vPts)}</td>
+        </tr>`).join(''))}
+      </div>
+      <div>
+        <h4>Títulos por <b>Nação</b></h4>
+        ${tblw('<th>Pos</th><th>Nação</th><th class="num">Tít</th><th>Anos</th>', agg.map((n, i) => `<tr>
+          <td class="pos ${i===0?'p1':i===1?'p2':i===2?'p3':''}">${i + 1}º</td>
+          <td>${baseFlg(n.nac)}<b>${esc(baseCountryName(n.nac))}</b></td>
+          <td class="num"><b>${n.t}</b></td>
+          <td class="small muted">${n.list.map(s => s.slice(0, 4)).join(', ')}</td>
+        </tr>`).join(''))}
+      </div>
+    </div>`;
+  };
+
+  let body = '';
+  if (cur === '') {
+    const years = [...new Set([...S.americas, ...S.europa, ...S.afasoc].map(r => r.ano))].sort((a, b) => b - a);
+    const byY = (arr, y) => arr.find(r => r.ano === y);
+    const cell = r => r ? `${baseDriver(r.p, r.nac)} <span class="small muted">(${esc(r.pts)} pts)</span>` : '<span class="muted">Não disputada</span>';
+    body = `
+    <div class="base-kpis">
+      <div class="bkpi"><b>${S.americas.length}</b><span>Regional Américas (2005–2023)</span></div>
+      <div class="bkpi"><b>${S.europa.length}</b><span>Regional Europa (2005–2023*)</span></div>
+      <div class="bkpi"><b>${S.afasoc.length}</b><span>Ásia-África-Oceania (2005–2023)</span></div>
+      <div class="bkpi"><b>${S.americas.length + S.europa.length + S.afasoc.length}</b><span>Títulos regionais no total</span></div>
+    </div>
+    <p class="subtitle">Quadro comparativo anual das três seletivas regionais da Fórmula 4. Selecione uma aba acima para ver vice-campeões e rankings detalhados de cada região. (*Regional Europa não teve edição em 2019.)</p>
+    ${tblw('<th>Ano</th><th>Regional Américas</th><th>Regional Europa</th><th>Ásia-África-Oceania</th>', years.map(y => `<tr>
+      <td class="mono"><b>${y}</b></td>
+      <td>${cell(byY(S.americas, y))}</td>
+      <td>${cell(byY(S.europa, y))}</td>
+      <td>${cell(byY(S.afasoc, y))}</td>
+    </tr>`).join(''))}`;
+  } else if (cur === 'americas') {
+    body = renderRegion(S.americas, 'FIA F4 Regional Américas — 2005 a 2023');
+  } else if (cur === 'europa') {
+    body = renderRegion(S.europa, 'FIA F4 Regional Europa — 2005 a 2023', 'A edição de 2019 não consta nos registros.');
+  } else if (cur === 'af-as-oc') {
+    body = renderRegion(S.afasoc, 'FIA F4 Regional Ásia-África-Oceania — 2005 a 2023');
+  } else if (cur === 'nacoes') {
+    const map = new Map();
+    const add = (arr, key) => {
+      for (const r of arr) {
+        if (!map.has(r.nac)) map.set(r.nac, {nac: r.nac, am: 0, eu: 0, af: 0, tot: 0});
+        const o = map.get(r.nac); o[key]++; o.tot++;
+      }
+    };
+    add(S.americas, 'am'); add(S.europa, 'eu'); add(S.afasoc, 'af');
+    const rows = [...map.values()].sort((a, b) => b.tot - a.tot || baseCountryName(a.nac).localeCompare(baseCountryName(b.nac), 'pt'));
+    body = `<p class="subtitle">Ranking consolidado de títulos nas três Seletivas Regionais F4 (${rows.length} nações, 2005–2023).</p>
+    ${tblw('<th>Pos</th><th>Nação</th><th class="num">Total</th><th class="num">Américas</th><th class="num">Europa</th><th class="num">AF-AS-OC</th>', rows.map((r, i) => `<tr>
+      <td class="pos ${i===0?'p1':i===1?'p2':i===2?'p3':''}">${i + 1}º</td>
+      <td>${baseFlg(r.nac)}<b>${esc(baseCountryName(r.nac))}</b> <span class="muted small">(${esc(r.nac)})</span></td>
+      <td class="num"><b>${r.tot}</b></td>
+      <td class="num">${r.am || '<span class="muted">—</span>'}</td>
+      <td class="num">${r.eu || '<span class="muted">—</span>'}</td>
+      <td class="num">${r.af || '<span class="muted">—</span>'}</td>
+    </tr>`).join(''))}`;
+  }
+
+  return baseTabs('seletivas') + baseSubTabs('seletivas', subs, cur) + body;
+}
+
+/* ==================== EDITOR: ABA BASE (F2/F3/F4/SELETIVAS) ==================== */
+function edBaseHTML() {
+  const B = getBaseData();
+  const cat = ED.baseCat || 'f2';
+  const cats = [
+    ['f2', 'F2 / GP2'],
+    ['f3', 'F3 / GP3'],
+    ['f4i', 'F4 Internacional'],
+    ['sel_am', 'Seletiva Américas'],
+    ['sel_eu', 'Seletiva Europa'],
+    ['sel_af', 'Seletiva AF-AS-OC']
+  ];
+  const getArr = c => c === 'f2' ? B.f2.campeoes : c === 'f3' ? B.f3.temporadas : c === 'f4i' ? B.f4i.temporadas : c === 'sel_am' ? B.sel.americas : c === 'sel_eu' ? B.sel.europa : B.sel.afasoc;
+  const arr = getArr(cat).slice().sort((a, b) => b.ano - a.ano);
+  return `
+  <div class="alpha" style="margin-bottom:10px">${cats.map(([k, l]) => `<a href="#/editor/base/${k}" class="${k === cat ? 'Fav' : ''}">${l}</a>`).join('')}</div>
+  <div class="ed-card">
+    <h4>Adicionar nova temporada em <b>${esc(cats.find(x => x[0] === cat)[1])}</b></h4>
+    <form id="edBaseForm" class="ed-grid" data-cat="${esc(cat)}">
+      <label>Ano<input name="ano" type="number" value="2025" required></label>
+      <label>Campeão<input name="p" type="text" placeholder="Ex: F. Sampieri" required></label>
+      <label>País (sigla)<input name="nac" type="text" placeholder="Ex: BRA" maxlength="4" required></label>
+      <label>Equipe<input name="eq" type="text" placeholder="Ex: Prema"></label>
+      <label>Pontos<input name="pts" type="text" placeholder="Ex: 120"></label>
+      <label>Vice-Campeão<input name="v" type="text" placeholder="Opcional"></label>
+      <label>País Vice<input name="vNac" type="text" placeholder="Ex: ITA" maxlength="4"></label>
+      <label>Construtor Campeão<input name="cc" type="text" placeholder="Opcional"></label>
+      <div style="grid-column:1/-1;display:flex;gap:8px;margin-top:4px">
+        <button type="submit" class="btn-small ed-btn-save">+ Adicionar temporada</button>
+        <button type="button" id="edBaseReset" class="btn-small ghost">↺ Restaurar dados originais da Base</button>
+      </div>
+    </form>
+  </div>
+  <div class="table-wrap" style="margin-top:12px"><table class="datatable">
+    <thead><tr><th>Ano</th><th>Campeão</th><th>País</th><th>Equipe / Construtor</th><th class="num">Pts</th><th>Ação</th></tr></thead>
+    <tbody>${arr.map(r => `<tr>
+      <td class="mono"><b>${r.ano}</b></td>
+      <td>${esc(r.p)}</td>
+      <td>${baseNat(r.nac)}</td>
+      <td class="small">${esc(r.eq || r.cc || '—')}</td>
+      <td class="num">${esc(r.pts ?? '—')}</td>
+      <td><button type="button" class="btn-small ghost ed-base-del" data-cat="${esc(cat)}" data-ano="${r.ano}">Remover</button></td>
+    </tr>`).join('')}</tbody>
+  </table></div>`;
+}
+
 function route() {
   const parts = (location.hash.replace(/^#\/?/, '') || '').split('/').filter(Boolean).map(decodeURIComponent);
   const [p, a, b] = parts;
@@ -2270,6 +3164,11 @@ function route() {
     case 'testes': html = pageTestes(); break;
     case 'superlicenca': html = pageSuperlicenca(); break;
     case 'nacoes-documentos': html = pageNacoesDocs(); break;
+    case 'base': html = pageF2(a); break;
+    case 'f2': html = pageF2(a); break;
+    case 'f3': html = pageF3(a); break;
+    case 'f4-internacional': html = pageF4Int(a); break;
+    case 'seletivas': html = pageSeletivas(a); break;
     default: html = notFound();
   }
   const c = $('#content'); c.innerHTML = html;
@@ -2285,6 +3184,49 @@ function bindPage() {
     route();
   }));
   if ($('#edSaveBtn')) bindEditor();
+  const edBF = $('#edBaseForm');
+  if (edBF) {
+    edBF.addEventListener('submit', e => {
+      e.preventDefault();
+      const fd = new FormData(edBF);
+      const cat = edBF.dataset.cat;
+      const B = getBaseData();
+      const rec = {
+        ano: Number(fd.get('ano')),
+        p: String(fd.get('p') || '').trim(),
+        nac: String(fd.get('nac') || '').trim().toUpperCase(),
+        eq: String(fd.get('eq') || '').trim(),
+        pts: String(fd.get('pts') || '').trim(),
+        v: String(fd.get('v') || '').trim(),
+        vNac: String(fd.get('vNac') || '').trim().toUpperCase(),
+        cc: String(fd.get('cc') || '').trim()
+      };
+      if (cat === 'f3') rec.era = rec.ano >= 2022 ? 'Fórmula 3' : (rec.ano >= 2017 ? 'GP3 Series' : 'Fórmula 3');
+      const target = cat === 'f2' ? B.f2.campeoes : cat === 'f3' ? B.f3.temporadas : cat === 'f4i' ? B.f4i.temporadas : cat === 'sel_am' ? B.sel.americas : cat === 'sel_eu' ? B.sel.europa : B.sel.afasoc;
+      const ex = target.findIndex(x => x.ano === rec.ano);
+      if (ex >= 0) target[ex] = Object.assign(target[ex], rec); else target.push(rec);
+      store.set('sff1.edit.B', B);
+      edToast('Temporada salva na Base!');
+      route();
+    });
+    const rst = $('#edBaseReset');
+    if (rst) rst.addEventListener('click', () => {
+      store.del('sff1.edit.B');
+      BDATA = null;
+      edToast('Dados originais da Base restaurados!');
+      route();
+    });
+    $$('.ed-base-del').forEach(btn => btn.addEventListener('click', () => {
+      const cat = btn.dataset.cat, ano = Number(btn.dataset.ano);
+      const B = getBaseData();
+      const target = cat === 'f2' ? B.f2.campeoes : cat === 'f3' ? B.f3.temporadas : cat === 'f4i' ? B.f4i.temporadas : cat === 'sel_am' ? B.sel.americas : cat === 'sel_eu' ? B.sel.europa : B.sel.afasoc;
+      const idx = target.findIndex(x => x.ano === ano);
+      if (idx >= 0) target.splice(idx, 1);
+      store.set('sff1.edit.B', B);
+      edToast(`Temporada ${ano} removida.`);
+      route();
+    }));
+  }
   const sel = $('#natCountrySel');
   if (sel) sel.addEventListener('change', () => {
     location.hash = sel.value ? `#/paises-temporada/pais/${encodeURIComponent(sel.value)}` : '#/paises-temporada';
@@ -2297,7 +3239,11 @@ function bindSearch(input, out) {
     ...H.C.map(c => ({cat: 'Construtores', label: c.nome, href: `#/construtor/${c.id}`})),
     ...H.E.map(e => ({cat: 'Motores', label: e.nome, href: `#/motor/${e.id}`})),
     ...H.G.map(g => ({cat: 'Grandes Prêmios', label: g.nome, href: `#/gp/${g.id}`})),
-    ...Object.keys(X.N).map(c => ({cat: 'Nações', label: `${countryName(c)} (${c})`, href: `#/nacao/${c}`}))
+    ...Object.keys(X.N).map(c => ({cat: 'Nações', label: `${countryName(c)} (${c})`, href: `#/nacao/${c}`})),
+    {cat: 'Base', label: 'Fórmula 2 / GP2 (1983–2024)', href: '#/f2'},
+    {cat: 'Base', label: 'Fórmula 3 / GP3 Series (1984–2024)', href: '#/f3'},
+    {cat: 'Base', label: 'Fórmula 4 Internacional (2005–2023)', href: '#/f4-internacional'},
+    {cat: 'Base', label: 'Seletivas — F4 Regionais (Américas, Europa, AF-AS-OC)', href: '#/seletivas'}
   ];
   let sel = -1, hits = [];
   const render = () => {
