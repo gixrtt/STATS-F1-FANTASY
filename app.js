@@ -32,18 +32,33 @@ const X = {}; // índices
 function index(data) {
   H = data;
   X.P = Object.fromEntries(H.P.map(p => [p.id, p]));
-  // Pilotos ativos no grid atual da F1 (2025 — Silly Season + campeões ativos + fichas 2025)
+  // Pilotos ativos no grid atual da F1 (2025 — exclui explicitamente Leonor Smith; inclui H. Smith da Alpine)
   X.activeP = new Set();
   for (const p of H.P) {
+    const fn = norm(p.n || '').trim();
     const sn = norm(p.s || '').trim();
-    if (p.camp === 'ativo' || p.ativo || GRID_2025_SURNAMES.has(sn)) X.activeP.add(p.id);
+    if (fn === 'leonor' && sn === 'smith') continue;
+    const isHSmith = sn === 'smith' && fn.startsWith('h');
+    if (p.camp === 'ativo' || p.ativo || GRID_2025_SURNAMES.has(sn) || isHSmith) X.activeP.add(p.id);
   }
   if (D && D.fichas) {
     for (const f of Object.values(D.fichas)) {
       const r25 = (f.rows || []).find(r => r.a === 2025 || r.ano === 2025);
       if (r25 && r25.pilotos) {
-        for (const pid of r25.pilotos) if (X.P[pid]) X.activeP.add(pid);
+        for (const pid of r25.pilotos) {
+          const p = X.P[pid];
+          if (p && !(norm(p.n || '').trim() === 'leonor' && norm(p.s || '').trim() === 'smith')) X.activeP.add(pid);
+        }
       }
+    }
+  }
+  // Construtores ativos no grid atual da F1 (2025)
+  X.activeC = new Set();
+  for (const c of H.C) {
+    const cn = norm(c.nome || '').trim();
+    const cid = norm(c.id || '').trim();
+    if (c.camp === 'ativo' || c.ativo || GRID_2025_CONSTRUCTORS.has(cn) || GRID_2025_CONSTRUCTORS.has(cid.replace(/-/g, ' '))) {
+      X.activeC.add(c.id);
     }
   }
   X.C = Object.fromEntries(H.C.map(c => [c.id, c]));
@@ -416,11 +431,16 @@ const flg = (iso, code, title) => iso ? `<img class="flg" src="https://flagcdn.c
 const nat = (iso, code) => `${flg(iso, code)}<a href="#/nacao/${esc(code)}" class="natcode" title="${esc(countryName(code))}">${esc(code)}</a>`;
 const GRID_2025_SURNAMES = new Set([
   'arturo','alonso','hessels','verstappen','schiavincho','kerts','van lotter','bottas',
-  'korilev','sarran','figguler','sampieri','vincel','smith','becinu','giardini',
+  'korilev','sarran','figguler','sampieri','vincel','becinu','giardini',
   'melaise','valsecchi','joebbes','raikkonen'
 ]);
+const GRID_2025_CONSTRUCTORS = new Set([
+  'ferrari','aston martin','haas','toyota','red bull','sauber','alpine',
+  'alphatauri','alpha tauri','williams','mclaren'
+]);
 const isActiveF1 = p => Boolean(p && (p.camp === 'ativo' || p.ativo || (X.activeP && X.activeP.has(p.id))));
-const champCls = x => x?.camp === 'ativo' ? 'ch-a' : x?.camp === 'ex' ? 'ch-x' : (x && X.activeP?.has(x.id) ? 'act-cur' : '');
+const isActiveCons = c => Boolean(c && (c.camp === 'ativo' || c.ativo || (X.activeC && X.activeC.has(c.id))));
+const champCls = x => x?.camp === 'ativo' ? 'ch-a' : x?.camp === 'ex' ? 'ch-x' : (x && (X.activeP?.has(x.id) || X.activeC?.has(x.id)) ? 'act-cur' : '');
 const pRaw = p => p ? `${(p.s || '').toUpperCase()}${p.n ? ' ' + p.n : ''}`.trim() : '—';
 const pName = p => esc(pRaw(p));
 const pLink = (id, short) => { const p = X.P[id]; if (!p) return esc(id || '—'); return `<a href="#/piloto/${p.id}" class="${champCls(p)}">${short ? esc((p.s || '').toUpperCase()) : pName(p)}</a>`; };
@@ -1066,7 +1086,7 @@ function pagePiloto(id) {
 function pageConstrutores() {
   setChrome('Construtores', null, null, 'construtores');
   const list = H.C.slice().sort((a, b) => (b.v || 0) - (a.v || 0) || (b.p || 0) - (a.p || 0));
-  return `<p class="subtitle">${list.length} construtores com vitória ou pole · ${champLegend().replace(/Campeão do mundo/g, 'Campeão')}</p><div class="table-wrap"><table class="datatable" data-sortable><thead><tr><th class="n" data-sort="n">#</th><th data-sort="s">Construtor</th><th data-sort="s">Nac.</th><th class="n" data-sort="n">Vitórias</th><th class="n" data-sort="n">Poles</th><th class="n" data-sort="n">Vices</th><th class="n" data-sort="n">Títulos*</th><th data-sort="s">Último vice</th></tr></thead><tbody>${
+  return `<p class="subtitle">${list.length} construtores com vitória ou pole · ${champLegend().replace('Piloto ativo', 'Construtor ativo')}</p><div class="table-wrap"><table class="datatable" data-sortable><thead><tr><th class="n" data-sort="n">#</th><th data-sort="s">Construtor</th><th data-sort="s">Nac.</th><th class="n" data-sort="n">Vitórias</th><th class="n" data-sort="n">Poles</th><th class="n" data-sort="n">Vices</th><th class="n" data-sort="n">Títulos*</th><th data-sort="s">Último vice</th></tr></thead><tbody>${
     list.map((c, k) => `<tr><td class="n ${posCls(X.rankC.v[c.id])}">${X.rankC.v[c.id] || '–'}</td><td>${cLink(c.id)}</td><td data-v="${esc(c.nac)}">${nat(c.iso, c.nac)}</td><td class="n"><b>${c.v || ''}</b></td><td class="n">${c.p || ''}</td><td class="n">${c.vice?.length || ''}</td><td class="n">${c.tit?.length || ''}</td><td>${c.vice ? c.vice[c.vice.length - 1] : ''}</td></tr>`).join('')
   }</tbody></table></div><p class="subtitle">* Títulos contados pelas classificações finais de construtores (1950–2024).</p>`;
 }
@@ -1085,7 +1105,7 @@ function pageConstrutor(id) {
     <fieldset class="facts">
       <div class="field"><div>Construtor</div><div class="${champCls(c)}">${esc(c.nome)}</div></div>
       <div class="field"><div>Nacionalidade</div><div>${nat(c.iso, c.nac)} ${esc(countryName(c.nac))}</div></div>
-      <div class="field"><div>Status</div><div>${c.camp === 'ativo' ? '<span class="ch-a">Campeão — em atividade</span>' : c.camp === 'ex' ? '<span class="ch-x">Campeão — não ativo</span>' : 'Sem título de construtores'}</div></div>
+      <div class="field"><div>Status</div><div>${c.camp === 'ativo' ? '<span class="ch-a">Campeão — em atividade</span>' : c.camp === 'ex' ? '<span class="ch-x">Campeão — não ativo</span>' : isActiveCons(c) ? '<span class="act-cur">Construtor ativo no grid atual da F1</span>' : 'Sem título de construtores'}</div></div>
       <div class="field"><div>Vitórias</div><div>${c.v || 0}${X.rankC.v[id] ? ` · ${ord(X.rankC.v[id])} no ranking` : ''}</div></div>
       <div class="field"><div>Pole-positions</div><div>${c.p || 0}${X.rankC.p[id] ? ` · ${ord(X.rankC.p[id])} no ranking` : ''}</div></div>
       <div class="field"><div>Títulos</div><div>${c.tit ? `${c.tit.length} (${c.tit.map(yLink).join(', ')})` : '—'}</div></div>
@@ -1305,7 +1325,7 @@ const ARQ = [
   ['fia', 'Corpo técnico da FIA', 'Presidência, conselhos e direção de prova'],
   ['nacoes-documentos', 'Nações nos documentos', 'Títulos, dobradinhas e totais oficiais por nação']
 ];
-const arqTabs = cur => `<div class="contenttab">${[['arquivo', 'Arquivo'], ['fichas', 'Equipes'], ['historia', 'História'], ['linhagens', 'Linhagens'], ['chassis', 'Chassis'], ['carros', 'Carros'], ['regulamentos', 'Regulamentos'], ['reservas', 'Reservas'], ['testes', 'Testes'], ['patrocinadores', 'Patrocinadores']].map(([k, l]) => k === cur ? `<span class="on">${l}</span>` : `<a href="#/${k}">${l}</a>`).join('')}</div>`;
+const arqTabs = cur => `<div class="contenttab">${[['arquivo', 'Arquivo'], ['fichas', 'Equipes'], ['historia', 'História'], ['linhagens', 'Linhagens'], ['chassis', 'Chassis'], ['carros', 'Carros'], ['regulamentos', 'Regulamentos'], ['reservas', 'Reservas'], ['testes', 'Testes'], ['superlicenca', 'Superlicença'], ['patrocinadores', 'Patrocinadores']].map(([k, l]) => k === cur ? `<span class="on">${l}</span>` : `<a href="#/${k}">${l}</a>`).join('')}</div>`;
 const tblw = (head, rows, cls = '') => `<div class="table-wrap"><table class="datatable ${cls}"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
 
 function pageArquivo() {
@@ -1432,12 +1452,50 @@ function pageTestes() {
   const ys = Object.keys(D.testes).sort((a, b) => b - a);
   return arqTabs('testes') + `<p class="subtitle">Os três mais rápidos de cada dia de testes. Em 2025 o documento traz só os tempos.</p>${ys.map(y => `<h5 style="margin-top:12px"><a href="#/temporada/${y}">${y}</a></h5><div class="tstgrid">${tstBlock(D.testes[y])}</div>`).join('')}`;
 }
-function pageSuperlicenca() {
-  setChrome('Pontos da superlicença', {href: '#/testes', text: 'Testes'}, null, 'arquivo');
-  if (!D) return noDocs();
+function slFormatDriver(n, pid) {
+  if (pid && X.P[pid]) return pCell(pid);
+  const f1 = matchF1Driver(n, '');
+  if (f1) return pCell(f1.id);
+  const clean = String(n || '').trim();
+  if (!clean) return '—';
+  // Normaliza nomes em maiúsculas ou "Nome Sobrenome" para "SOBRENOME Nome"
+  const parts = clean.split(/\s+/);
+  if (parts.length >= 2) {
+    const first = cap(parts[0]);
+    const rest = parts.slice(1).join(' ').toUpperCase();
+    return esc(`${rest} ${first}`);
+  }
+  return esc(clean.toUpperCase());
+}
+
+function pageSuperlicenca(sub = '') {
+  const isAptos = sub === 'aptos';
+  setChrome(`Pontos da superlicença · ${isAptos ? 'Aptos' : 'Em busca da superlicença'}`, {href: '#/testes', text: 'Testes'}, {href: '#/editor/superlicenca', text: 'Editar Superlicença'}, 'arquivo');
+  if (!D || !D.sl) return noDocs();
   const S = D.sl;
-  return arqTabs('') + `<p class="subtitle">Superlicença da FIA: <b>${S.min} pontos</b> necessários.</p><div class="two-col"><div>${S.cat.map(c => `<h5>${esc(cap(c.n))}</h5>${tblw('<th class="n">Pos.</th><th class="n">Pontos</th>', c.p.map(([p, v]) => `<tr><td class="n">${p}º</td><td class="n"><b>${v}</b></td></tr>`).join(''))}`).join('')}</div>
-  <div><h5>Registro de pontos <b>F2 2025</b></h5>${tblw('<th class="n">#</th><th>Piloto</th><th class="n">Pontos</th><th></th>', S.reg.map(([n, v, p], k) => `<tr><td class="n">${k + 1}</td><td>${dName(n, p)}</td><td class="n"><b>${v}</b></td><td>${v >= S.min ? '<span class="up">apto</span>' : ''}</td></tr>`).join(''))}</div></div>`;
+  const reg = (S.reg || []).map((row, idx) => ({n: row[0], v: Number(row[1]) || 0, p: row[2] || '', idx}));
+  const naoAptos = reg.filter(r => r.v < S.min).sort((a, b) => b.v - a.v);
+  const aptos = reg.filter(r => r.v >= S.min).sort((a, b) => b.v - a.v);
+  const shown = isAptos ? aptos : naoAptos;
+  const slTabs = `<div class="alpha" style="margin-bottom:10px">
+    <a href="#/superlicenca" class="${!isAptos ? 'Fav' : ''}">Não aptos (${naoAptos.length})</a>
+    <a href="#/superlicenca/aptos" class="${isAptos ? 'Fav' : ''}">Aptos — ${S.min}+ pts (${aptos.length})</a>
+    <a href="#/editor/superlicenca" style="margin-left:auto">✎ Editar pontos</a>
+  </div>`;
+  const listTitle = isAptos ? `Pilotos <b>aptos à Superlicença</b> (${S.min}+ pontos)` : `Pilotos <b>ainda não aptos</b> (abaixo de ${S.min} pontos)`;
+  const listTable = shown.length
+    ? tblw('<th class="n">#</th><th>Piloto</th><th class="n">Pontos</th><th class="n">Faltam</th>', shown.map((r, k) => `<tr>
+        <td class="n">${k + 1}</td>
+        <td>${slFormatDriver(r.n, r.p)}</td>
+        <td class="n"><b>${r.v}</b></td>
+        <td class="n">${r.v >= S.min ? '<span class="up">Apto</span>' : `<span class="muted">-${S.min - r.v}</span>`}</td>
+      </tr>`).join(''))
+    : `<div class="empty">Nenhum piloto nesta categoria.</div>`;
+  return arqTabs('superlicenca') + slTabs + `<p class="subtitle">Superlicença da FIA: mínimo de <b>${S.min} pontos</b> necessários. ${champLegend()}</p>
+  <div class="two-col">
+    <div>${(S.cat || []).map(c => `<h5>${esc(cap(c.n))}</h5>${tblw('<th class="n">Pos.</th><th class="n">Pontos</th>', c.p.map(([p, v]) => `<tr><td class="n">${p}º</td><td class="n"><b>${v}</b></td></tr>`).join(''))}`).join('')}</div>
+    <div><h5>${listTitle}</h5>${listTable}</div>
+  </div>`;
 }
 
 /* Nações nos documentos */
@@ -1678,6 +1736,7 @@ const ED_TABS = [
   ['arquivo', 'Arquivo'],
   ['fontes', 'Fontes'],
   ['base', 'Base (F2/F3/F4)'],
+  ['superlicenca', 'Superlicença'],
   ['json', 'JSON Avançado']
 ];
 const ED = {tab: 'pilotos', q: '', sel: null, recKind: 'RP', arqSub: 'hist', jsonTarget: 'H', confirmDel: false, confirmReset: false};
@@ -1731,7 +1790,7 @@ const parsePairs = s => String(s || '').split('\n').map(l => l.trim()).filter(Bo
 const fmtPairs = arr => (arr || []).map(([id, n]) => `${id}, ${n}`).join('\n');
 const slugify = s => norm(s).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || ('item-' + Date.now());
 
-function pageEditor(tab = 'pilotos', sel = null) {
+function pageEditor(tab = 'pilotos', sel = null, sub = null) {
   if (ED_TABS.some(t => t[0] === tab)) ED.tab = tab;
   if (sel !== null && sel !== undefined) ED.sel = sel;
   ED.confirmDel = false;
@@ -1771,7 +1830,8 @@ function pageEditor(tab = 'pilotos', sel = null) {
     case 'nacoes': body = edNacoesHTML(); break;
     case 'arquivo': body = edArquivoHTML(); break;
     case 'fontes': body = edFontesHTML(); break;
-    case 'base': if (sel) ED.baseCat = sel; body = edBaseHTML(); break;
+    case 'base': if (sel) ED.baseCat = sel; body = edBaseHTML(sub); break;
+    case 'superlicenca': body = edSuperlicencaHTML(sel); break;
     case 'json': body = edJsonHTML(); break;
   }
   return toolbar + tabs + `<div class="ed-workspace">${body}</div>`;
@@ -3404,7 +3464,7 @@ function pageJornal(teamId = '') {
 }
 
 /* ==================== EDITOR: ABA BASE (F2/F3/F4/SELETIVAS) ==================== */
-function edBaseHTML() {
+function edBaseHTML(editYear = null) {
   const B = getBaseData();
   const cat = ED.baseCat || 'f2';
   const cats = [
@@ -3417,41 +3477,111 @@ function edBaseHTML() {
   ];
   const getArr = c => c === 'f2' ? B.f2.campeoes : c === 'f3' ? B.f3.temporadas : c === 'f4i' ? B.f4i.temporadas : c === 'sel_am' ? B.sel.americas : c === 'sel_eu' ? B.sel.europa : B.sel.afasoc;
   const arr = getArr(cat).slice().sort((a, b) => b.ano - a.ano);
+  const yrNum = editYear ? Number(editYear) : null;
+  const cur = yrNum ? arr.find(r => r.ano === yrNum) : null;
+  const catLbl = cats.find(x => x[0] === cat)?.[1] || cat;
+  const isF2F3 = cat === 'f2' || cat === 'f3';
+
   return `
   <div class="alpha" style="margin-bottom:10px">${cats.map(([k, l]) => `<a href="#/editor/base/${k}" class="${k === cat ? 'Fav' : ''}">${l}</a>`).join('')}</div>
   <div class="ed-card">
-    <h4>Adicionar ou atualizar temporada em <b>${esc(cats.find(x => x[0] === cat)[1])}</b></h4>
-    <form id="edBaseForm" class="ed-grid" data-cat="${esc(cat)}">
-      <label>Ano<input name="ano" type="number" value="2025" required></label>
-      <label>Campeão<input name="p" type="text" placeholder="Ex: F. Sampieri" required></label>
-      <label>País (sigla)<input name="nac" type="text" placeholder="Ex: BRA" maxlength="4" required></label>
-      <label>Equipe<input name="eq" type="text" placeholder="Ex: PREMA"></label>
-      <label>Pontos<input name="pts" type="text" placeholder="Ex: 120"></label>
-      <label>Vice-Campeão<input name="v" type="text" placeholder="Opcional"></label>
-      <label>País Vice<input name="vNac" type="text" placeholder="Ex: ITA" maxlength="4"></label>
-      <label>Construtor Campeão<input name="cc" type="text" placeholder="Opcional"></label>
-      <div style="grid-column:1/-1;display:flex;gap:8px;margin-top:4px">
-        <button type="submit" class="btn-small ed-btn-save">+ Salvar temporada</button>
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:8px">
+      <h4 style="margin:0">${cur ? `Editando temporada <b>${cur.ano}</b> — ${esc(catLbl)}` : `Adicionar nova temporada em <b>${esc(catLbl)}</b>`}</h4>
+      ${cur ? `<a href="#/editor/base/${esc(cat)}" class="btn-small ghost">+ Limpar / Nova temporada</a>` : `<span class="small muted">Clique em qualquer ano na tabela abaixo para editar os dados existentes</span>`}
+    </div>
+    <form id="edBaseForm" class="ed-grid" data-cat="${esc(cat)}" data-orig-ano="${cur ? cur.ano : ''}">
+      <label>Ano<input name="ano" type="number" value="${cur ? cur.ano : 2025}" required></label>
+      <label>Campeão<input name="p" type="text" value="${esc(cur?.p || '')}" placeholder="Ex: F. Sampieri"></label>
+      <label>País Campeão<input name="nac" type="text" value="${esc(cur?.nac || '')}" placeholder="Ex: BRA" maxlength="4"></label>
+      <label>Equipe Campeão<input name="eq" type="text" value="${esc(cur?.eq || '')}" placeholder="Ex: PREMA"></label>
+      <label>Pontos Campeão<input name="pts" type="text" value="${esc(cur?.pts ?? '')}" placeholder="Ex: 185"></label>
+      <label>Vice-Campeão<input name="v" type="text" value="${esc(cur?.v || '')}" placeholder="Opcional"></label>
+      <label>País Vice<input name="vNac" type="text" value="${esc(cur?.vNac || '')}" placeholder="Ex: ITA" maxlength="4"></label>
+      <label>Equipe Vice<input name="vEq" type="text" value="${esc(cur?.vEq || '')}" placeholder="Opcional"></label>
+      <label>Pontos Vice<input name="vPts" type="text" value="${esc(cur?.vPts ?? '')}" placeholder="Opcional"></label>
+      ${isF2F3 ? `
+      <label>Construtor Campeão<input name="cc" type="text" value="${esc(cur?.cc || '')}" placeholder="Ex: DAMS"></label>
+      <label>País Construtor<input name="ccNac" type="text" value="${esc(cur?.ccNac || '')}" placeholder="Ex: FRA" maxlength="4"></label>
+      <label>Pontos Construtor<input name="ccPts" type="text" value="${esc(cur?.ccPts ?? '')}" placeholder="Ex: 320"></label>
+      <label>Vice Construtor<input name="vcc" type="text" value="${esc(cur?.vcc || '')}" placeholder="Opcional"></label>
+      <label>Pontos Vice Constr.<input name="vccPts" type="text" value="${esc(cur?.vccPts ?? '')}" placeholder="Opcional"></label>
+      ` : ''}
+      <label>Nota / Observação<input name="nota" type="text" value="${esc(cur?.nota || '')}" placeholder="Ex: Desempate / Rookie"></label>
+      <label style="flex-direction:row;align-items:center;gap:6px;padding-top:16px"><input name="emAndamento" type="checkbox" ${cur?.emAndamento ? 'checked' : ''} style="width:auto"> Temporada em andamento</label>
+      <div style="grid-column:1/-1;display:flex;gap:8px;margin-top:4px;flex-wrap:wrap">
+        <button type="submit" class="btn-small ed-btn-save">${cur ? `💾 Atualizar ${cur.ano}` : '+ Adicionar temporada'}</button>
         <button type="button" id="edBaseReset" class="btn-small ghost">↺ Restaurar dados originais da Base</button>
       </div>
     </form>
   </div>
-  <div class="table-wrap" style="margin-top:12px"><table class="datatable">
-    <thead><tr><th>Ano</th><th>Campeão</th><th>País</th><th>Equipe / Construtor</th><th class="num">Pts</th><th>Ação</th></tr></thead>
-    <tbody>${arr.map(r => `<tr>
-      <td class="mono"><b>${r.ano}</b></td>
+  <p class="subtitle" style="margin-top:12px">Clique no <b>ano</b> ou em <b>✎ Editar</b> para carregar os dados da temporada no formulário acima.</p>
+  <div class="table-wrap"><table class="datatable">
+    <thead><tr><th>Ano</th><th>Campeão</th><th>País</th><th>Equipe / Construtor</th><th class="num">Pts</th><th>Vice</th><th>Ações</th></tr></thead>
+    <tbody>${arr.map(r => `<tr class="${cur && cur.ano === r.ano ? 'season-live' : ''}">
+      <td class="mono"><a href="#/editor/base/${esc(cat)}/${r.ano}" title="Clique para editar ${r.ano}"><b>${r.ano}</b></a></td>
       <td>${r.emAndamento ? '<span class="muted">Em andamento</span>' : esc(formatBaseName(r.p))}</td>
       <td>${baseNat(r.nac)}</td>
       <td class="small"><b>${esc((r.eq || r.cc || '—').toUpperCase())}</b></td>
       <td class="num">${esc(r.pts ?? '—')}</td>
-      <td><button type="button" class="btn-small ghost ed-base-del" data-cat="${esc(cat)}" data-ano="${r.ano}">Remover</button></td>
+      <td class="small muted">${r.v ? esc(formatBaseName(r.v)) : '—'}</td>
+      <td style="white-space:nowrap">
+        <a href="#/editor/base/${esc(cat)}/${r.ano}" class="btn-small ghost">✎ Editar</a>
+        <button type="button" class="btn-small ghost ed-base-del" data-cat="${esc(cat)}" data-ano="${r.ano}">Remover</button>
+      </td>
+    </tr>`).join('')}</tbody>
+  </table></div>`;
+}
+
+/* ==================== EDITOR: ABA SUPERLICENÇA ==================== */
+function edSuperlicencaHTML(editIdx = null) {
+  if (!D || !D.sl) return `<div class="empty">Dados da Superlicença (<code>docs.json</code>) não carregados.</div>`;
+  const S = D.sl;
+  const reg = S.reg || [];
+  const idxNum = editIdx !== null && editIdx !== undefined && editIdx !== '' ? Number(editIdx) : -1;
+  const cur = idxNum >= 0 && idxNum < reg.length ? reg[idxNum] : null;
+  const sorted = reg.map((r, i) => ({n: r[0], v: Number(r[1]) || 0, p: r[2] || '', i})).sort((a, b) => b.v - a.v);
+
+  return `
+  <div class="ed-card" style="margin-bottom:12px">
+    <h4>Configuração da <b>Superlicença FIA</b></h4>
+    <form id="edSlMinForm" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap">
+      <label style="display:flex;flex-direction:column;gap:4px;font-size:12px">Pontos mínimos para estar apto<input name="min" type="number" value="${S.min}" min="1" max="200" style="width:110px;padding:5px 7px;border:1px solid var(--soft-rule);background:var(--paper);color:var(--text)"></label>
+      <button type="submit" class="btn-small ed-btn-save">Salvar mínimo</button>
+      <a href="#/superlicenca" class="btn-small ghost">Ver página Superlicença »</a>
+    </form>
+  </div>
+  <div class="ed-card">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:8px">
+      <h4 style="margin:0">${cur ? `Editando piloto: <b>${esc(cur[0])}</b>` : 'Adicionar piloto na lista de pontos da Superlicença'}</h4>
+      ${cur ? `<a href="#/editor/superlicenca" class="btn-small ghost">+ Novo piloto</a>` : ''}
+    </div>
+    <form id="edSlForm" class="ed-grid" data-idx="${idxNum}">
+      <label>Nome do piloto<input name="nome" type="text" value="${esc(cur ? cur[0] : '')}" placeholder="Ex: Filippo Sampieri" required></label>
+      <label>Pontos acumulados<input name="pts" type="number" value="${cur ? cur[1] : 0}" min="0" required></label>
+      <label>ID na F1 (opcional)<input name="pid" type="text" value="${esc(cur ? (cur[2] || '') : '')}" placeholder="Ex: sampieri"></label>
+      <div style="grid-column:1/-1;display:flex;gap:8px;margin-top:4px">
+        <button type="submit" class="btn-small ed-btn-save">${cur ? '💾 Atualizar piloto' : '+ Adicionar piloto'}</button>
+      </div>
+    </form>
+  </div>
+  <div class="table-wrap" style="margin-top:12px"><table class="datatable">
+    <thead><tr><th class="n">#</th><th>Piloto</th><th class="n">Pontos</th><th>Status</th><th>Ações</th></tr></thead>
+    <tbody>${sorted.map((r, k) => `<tr class="${r.i === idxNum ? 'season-live' : ''}">
+      <td class="n">${k + 1}</td>
+      <td>${slFormatDriver(r.n, r.p)}</td>
+      <td class="n"><b>${r.v}</b></td>
+      <td>${r.v >= S.min ? '<span class="up">Apto</span>' : `<span class="muted">Não apto (-${S.min - r.v})</span>`}</td>
+      <td style="white-space:nowrap">
+        <a href="#/editor/superlicenca/${r.i}" class="btn-small ghost">✎ Editar</a>
+        <button type="button" class="btn-small ghost ed-sl-del" data-idx="${r.i}">Remover</button>
+      </td>
     </tr>`).join('')}</tbody>
   </table></div>`;
 }
 
 function route() {
   const parts = (location.hash.replace(/^#\/?/, '') || '').split('/').filter(Boolean).map(decodeURIComponent);
-  const [p, a, b] = parts;
+  const [p, a, b, d] = parts;
   let html;
   switch (p) {
     case undefined: html = pageHome(); break;
@@ -3460,7 +3590,7 @@ function route() {
     case 'temporadas': html = pageTemporadas(a); break;
     case 'temporada': html = (H.Z?.[a] || !D?.hist[a]) ? pageTemporada(a) : pageTemporadaDoc(a); break;
     case 'corrida': html = pageCorrida(a, b); break;
-    case 'editor': html = pageEditor(a, b); break;
+    case 'editor': html = pageEditor(a, b, d); break;
     case 'campeoes': html = pageCampeoes(); break;
     case 'recordes-temporada': html = pageRecordesTemporada(); break;
     case 'gps': html = pageGPs(a); break;
@@ -3489,7 +3619,7 @@ function route() {
     case 'regulamentos': html = pageRegulamentos(a); break;
     case 'reservas': html = pageReservas(); break;
     case 'testes': html = pageTestes(); break;
-    case 'superlicenca': html = pageSuperlicenca(); break;
+    case 'superlicenca': html = pageSuperlicenca(a); break;
     case 'nacoes-documentos': html = pageNacoesDocs(); break;
     case 'base': html = pageF2(a); break;
     case 'f2': html = pageF2(a); break;
@@ -3519,23 +3649,38 @@ function bindPage() {
       e.preventDefault();
       const fd = new FormData(edBF);
       const cat = edBF.dataset.cat;
+      const origAno = edBF.dataset.origAno ? Number(edBF.dataset.origAno) : null;
       const B = getBaseData();
+      const pVal = String(fd.get('p') || '').trim();
+      const emAnd = fd.get('emAndamento') === 'on' && !pVal;
       const rec = {
         ano: Number(fd.get('ano')),
-        p: String(fd.get('p') || '').trim(),
+        p: pVal,
         nac: String(fd.get('nac') || '').trim().toUpperCase(),
-        eq: String(fd.get('eq') || '').trim(),
+        eq: String(fd.get('eq') || '').trim().toUpperCase(),
         pts: String(fd.get('pts') || '').trim(),
         v: String(fd.get('v') || '').trim(),
         vNac: String(fd.get('vNac') || '').trim().toUpperCase(),
-        cc: String(fd.get('cc') || '').trim()
+        vEq: String(fd.get('vEq') || '').trim().toUpperCase(),
+        vPts: String(fd.get('vPts') || '').trim(),
+        nota: String(fd.get('nota') || '').trim(),
+        emAndamento: emAnd
       };
+      if (cat === 'f2' || cat === 'f3') {
+        rec.cc = String(fd.get('cc') || '').trim().toUpperCase();
+        rec.ccNac = String(fd.get('ccNac') || '').trim().toUpperCase();
+        rec.ccPts = String(fd.get('ccPts') || '').trim();
+        rec.vcc = String(fd.get('vcc') || '').trim().toUpperCase();
+        rec.vccPts = String(fd.get('vccPts') || '').trim();
+      }
+      if (cat === 'f2') rec.era = rec.ano >= 2022 ? 'FIA F2' : (rec.ano >= 2018 ? 'GP2 Series' : 'Fórmula 2');
       if (cat === 'f3') rec.era = rec.ano >= 2022 ? 'Fórmula 3' : (rec.ano >= 2017 ? 'GP3 Series' : 'Fórmula 3');
       const target = cat === 'f2' ? B.f2.campeoes : cat === 'f3' ? B.f3.temporadas : cat === 'f4i' ? B.f4i.temporadas : cat === 'sel_am' ? B.sel.americas : cat === 'sel_eu' ? B.sel.europa : B.sel.afasoc;
-      const ex = target.findIndex(x => x.ano === rec.ano);
-      if (ex >= 0) target[ex] = Object.assign(target[ex], rec); else target.push(rec);
+      const ex = target.findIndex(x => x.ano === (origAno || rec.ano));
+      if (ex >= 0) target[ex] = Object.assign({}, target[ex], rec); else target.push(rec);
       store.set('sff1.edit.B', B);
-      edToast('Temporada salva na Base!');
+      edToast(`Temporada ${rec.ano} salva na Base!`);
+      location.hash = `#/editor/base/${cat}/${rec.ano}`;
       route();
     });
     const rst = $('#edBaseReset');
@@ -3554,6 +3699,43 @@ function bindPage() {
       store.set('sff1.edit.B', B);
       edToast(`Temporada ${ano} removida.`);
       route();
+    }));
+  }
+  const edSlMin = $('#edSlMinForm');
+  if (edSlMin && D && D.sl) {
+    edSlMin.addEventListener('submit', e => {
+      e.preventDefault();
+      const fd = new FormData(edSlMin);
+      D.sl.min = Math.max(1, Number(fd.get('min')) || 40);
+      edPersist('D', `Mínimo da Superlicença atualizado para ${D.sl.min} pontos!`);
+      route();
+    });
+  }
+  const edSlF = $('#edSlForm');
+  if (edSlF && D && D.sl) {
+    edSlF.addEventListener('submit', e => {
+      e.preventDefault();
+      const fd = new FormData(edSlF);
+      const idx = Number(edSlF.dataset.idx);
+      const nome = String(fd.get('nome') || '').trim();
+      const pts = Number(fd.get('pts')) || 0;
+      const pid = String(fd.get('pid') || '').trim();
+      const row = pid ? [nome, pts, pid] : [nome, pts];
+      if (!D.sl.reg) D.sl.reg = [];
+      if (idx >= 0 && idx < D.sl.reg.length) D.sl.reg[idx] = row;
+      else D.sl.reg.push(row);
+      edPersist('D', 'Registro da Superlicença salvo!');
+      location.hash = '#/editor/superlicenca';
+      route();
+    });
+    $$('.ed-sl-del').forEach(btn => btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.idx);
+      if (D.sl.reg && idx >= 0 && idx < D.sl.reg.length) {
+        D.sl.reg.splice(idx, 1);
+        edPersist('D', 'Piloto removido da Superlicença.');
+        location.hash = '#/editor/superlicenca';
+        route();
+      }
     }));
   }
   // Uploader de imagens & CRUD de Patrocinadores
