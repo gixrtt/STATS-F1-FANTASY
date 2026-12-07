@@ -1,0 +1,16 @@
+name: Unslop Anything
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+
+jobs:
+  unslop:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar código do repositório
+        uses: actions/checkout@v4
+
+      - name: Executar Unslop Anything
+        uses: erkamyaman/unslop-anything@v3.5.0
