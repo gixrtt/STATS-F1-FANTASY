@@ -152,7 +152,7 @@ table.datatable tfoot td{border-top:2px solid var(--blue);padding:3px 5px;font-w
 /* ============ GRÁFICO DE COLUNAS (graphcol) ============ */
 .graph{display:flex;align-items:flex-end;gap:2px;height:120px;padding:4px 0 0;overflow-x:auto;overscroll-behavior-x:contain}
 .graphcol{flex:0 0 34px;display:flex;flex-direction:column;justify-content:flex-end;text-align:center;font-size:10.5px;line-height:1.2;height:100%}
-.graphcol .bar{background:var(--blue);border:1px solid var(--blue-border);min-height:2px;transition:height .5s ease}
+.graphcol .bar{background:var(--blue);border:1px solid var(--blue-border);min-height:2px}
 .graphcol.g1 .bar{background:var(--gold);border-color:#FFE02B}
 .graphcol.g2 .bar{background:var(--silver);border-color:#D6D6D6}
 .graphcol.g3 .bar{background:var(--bronze);border-color:#A48E66}
@@ -275,7 +275,7 @@ select.sel option{color:#111}
 .rocker{display:inline-block;position:relative;font-size:7px;font-weight:700;text-align:center;text-transform:uppercase;color:#888;width:7em;height:4em;overflow:hidden;border-bottom:.5em solid #eee;flex:0 0 auto}
 .rocker::before{content:"";position:absolute;top:.5em;left:0;right:0;bottom:0;background:#999;border:.5em solid #eee;border-bottom:0}
 .rocker input{opacity:0;width:0;height:0;position:absolute}
-.switch-left,.switch-right{cursor:pointer;position:absolute;display:flex;align-items:center;justify-content:center;height:2.5em;width:3em;transition:.2s}
+.switch-left,.switch-right{cursor:pointer;position:absolute;display:flex;align-items:center;justify-content:center;height:2.5em;width:3em;transition:background-color .2s,color .2s,transform .2s,opacity .2s}
 .switch-left{height:2.4em;width:2.75em;left:.85em;bottom:.4em;background:#ddd;transform:rotate(15deg) skewX(15deg)}
 .switch-right{right:.5em;bottom:0;background:#1a2a44;color:#fff}
 input:checked + .switch-left{background:#00d084;color:#fff;bottom:0;left:.5em;height:2.5em;width:3em;transform:none}
