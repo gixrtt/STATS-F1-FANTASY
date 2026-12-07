@@ -621,3 +621,70 @@ tr.champrow td{background:rgba(201,151,0,.09)}
   .base-kpis{grid-template-columns:1fr 1fr}
   .base-home-grid{grid-template-columns:1fr}
 }
+
+/* ==================== PILOTOS ATIVOS (VERDE), BANDEIRA TREMULANDO, PATROCINADORES E JORNAL ==================== */
+.act-cur, a.act-cur{color:var(--cur)!important;font-weight:700}
+[data-theme="dark"] .act-cur, [data-theme="dark"] a.act-cur{color:#22c55e!important}
+.act-pill{border-color:var(--cur)!important;color:var(--cur)!important;font-weight:700}
+.act-pill.Fav{background:var(--cur)!important;color:#fff!important}
+tr.season-live td{background:color-mix(in srgb, var(--pale) 65%, transparent)}
+
+/* Animação realista de bandeira tremulando (Pilotos, Construtores e Motores) */
+.pic-flag-wrap{position:absolute;top:4px;left:4px;width:132px;z-index:1;transform-origin:left center;transform:rotate(-13deg) skewX(-8deg);overflow:hidden;border:1px solid rgba(0,0,0,.18);box-shadow:0 3px 10px rgba(0,0,0,.22);border-radius:2px;pointer-events:none;animation:flagWave 3.2s ease-in-out infinite}
+.pic-flag-wrap .pic-flag{position:static;display:block;width:100%;height:auto;transform:none;border:0;box-shadow:none;border-radius:0}
+.pic-flag-sheen{position:absolute;inset:0;background:linear-gradient(105deg,rgba(255,255,255,0) 15%,rgba(255,255,255,.32) 38%,rgba(0,0,0,.16) 58%,rgba(255,255,255,.22) 78%,rgba(255,255,255,0) 95%);background-size:220% 100%;animation:flagSheen 3.2s ease-in-out infinite;pointer-events:none}
+@keyframes flagWave{
+  0%,100%{transform:rotate(-13deg) skewX(-8deg) skewY(0deg) scaleX(1)}
+  25%{transform:rotate(-11.5deg) skewX(-6deg) skewY(2.4deg) scaleX(.97)}
+  50%{transform:rotate(-13.8deg) skewX(-9.5deg) skewY(-1.8deg) scaleX(1.01)}
+  75%{transform:rotate(-12deg) skewX(-7deg) skewY(1.8deg) scaleX(.98)}
+}
+@keyframes flagSheen{
+  0%{background-position:120% 0}
+  50%{background-position:0% 0}
+  100%{background-position:-120% 0}
+}
+
+/* Patrocinadores + Uploader */
+.sp-uploader{margin-bottom:14px}
+.sp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.sp-card{background:var(--paper);border:1px solid var(--soft-rule);border-radius:3px;overflow:hidden;display:flex;flex-direction:column}
+.sp-logo-box{height:104px;background:var(--pale);display:flex;align-items:center;justify-content:center;padding:10px;border-bottom:1px solid var(--soft-rule)}
+.sp-logo-box img{max-width:100%;max-height:84px;object-fit:contain}
+.sp-placeholder{font-weight:800;font-size:15px;letter-spacing:1.2px;color:var(--blue);text-align:center}
+.sp-body{padding:10px;display:flex;flex-direction:column;flex:1}
+.sp-top{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
+.sp-actions{display:flex;gap:6px;margin-top:auto;padding-top:8px}
+.sp-up-lbl{cursor:pointer}
+
+/* Jornal & Silly Season Interativo */
+.jn-masthead{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:10px 14px;background:var(--pale);border:1px solid var(--soft-rule);border-left:4px solid var(--red);margin-bottom:12px}
+.jn-kicker{font-size:18px;font-weight:800;letter-spacing:1px;color:var(--text)}
+.jn-kicker b{color:var(--red)}
+.ss-legend{display:flex;gap:12px;flex-wrap:wrap;font-size:11.5px;align-items:center}
+.ss-legend span{display:inline-flex;align-items:center;gap:5px}
+.ss-dot{display:inline-block;width:9px;height:9px;border-radius:50%;flex-shrink:0}
+.st-ok{background:#16a34a}
+.st-mid{background:#f59e0b}
+.st-low{background:#dc2626}
+.st-no{background:#6b7280}
+.ss-menu{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:14px}
+.ss-team-btn{display:flex;flex-direction:column;gap:5px;padding:8px 9px;background:var(--paper);border:1px solid var(--soft-rule);border-top:3px solid var(--tc,var(--blue));border-radius:3px;text-decoration:none;color:var(--text);transition:transform .12s,box-shadow .12s}
+.ss-team-btn:hover,.ss-team-btn.on{border-color:var(--tc,var(--blue));box-shadow:0 2px 10px rgba(0,0,0,.14);transform:translateY(-1px);background:var(--pale)}
+.ss-tb-hd{display:flex;align-items:center;gap:5px;font-size:11.5px}
+.ss-tb-drivers{display:flex;flex-direction:column;gap:2px;font-size:11px;color:var(--muted)}
+.ss-tb-drivers span{display:flex;align-items:center;gap:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ss-detail{margin-bottom:14px}
+.ss-det-hd{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px}
+.ss-seat{background:var(--pale);border:1px solid var(--soft-rule);border-radius:3px;padding:10px}
+.ss-seat-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.ss-pill{font-size:10px;font-weight:700;text-transform:uppercase;color:#fff;padding:2px 7px;border-radius:10px}
+.ss-seat-drv{font-size:14px;font-weight:700}
+.ss-edit-form{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.ss-edit-form input,.ss-edit-form select{padding:4px 6px;border:1px solid var(--soft-rule);background:var(--paper);color:var(--text);font-size:12px;border-radius:2px}
+.jn-news{display:flex;flex-direction:column;gap:10px}
+.jn-article{background:var(--paper);border:1px solid var(--soft-rule);border-left:3px solid var(--blue);padding:10px 12px;border-radius:2px}
+.jn-article h5{margin:4px 0}
+.jn-art-meta{display:flex;align-items:center;gap:8px}
+@media (max-width:860px){.ss-menu{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:520px){.ss-menu{grid-template-columns:1fr}.ss-edit-form{grid-template-columns:1fr}}
