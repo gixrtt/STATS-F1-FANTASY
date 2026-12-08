@@ -52,6 +52,20 @@ function index(data) {
       }
     }
   }
+  // Garante que o título de 2024 da Ferrari esteja contabilizado em Recordes / Construtores / Campeonatos (16 -> 17)
+  if (Array.isArray(H.RC)) {
+    for (const [grp, cats] of H.RC) {
+      if (!/campeonat|titul/i.test(norm(grp))) continue;
+      for (const [, items] of cats || []) {
+        for (const it of items || []) {
+          if (it.r === 'ferrari' && String(it.v).trim() === '16') {
+            it.v = '17';
+            if (it.x && /2023/.test(it.x) && !/2024/.test(it.x)) it.x = it.x.replace(/2023/g, '2024');
+          }
+        }
+      }
+    }
+  }
   // Construtores ativos no grid atual da F1 (2025)
   X.activeC = new Set();
   for (const c of H.C) {
@@ -442,6 +456,7 @@ const isActiveF1 = p => Boolean(p && (p.camp === 'ativo' || p.ativo || (X.active
 const isActiveCons = c => Boolean(c && (c.camp === 'ativo' || c.ativo || (X.activeC && X.activeC.has(c.id))));
 const champCls = x => x?.camp === 'ativo' ? 'ch-a' : x?.camp === 'ex' ? 'ch-x' : (x && (X.activeP?.has(x.id) || X.activeC?.has(x.id)) ? 'act-cur' : '');
 const pRaw = p => p ? `${(p.s || '').toUpperCase()}${p.n ? ' ' + p.n : ''}`.trim() : '—';
+const pFullNormal = p => p ? `${p.n ? p.n + ' ' : ''}${cap(p.s || '')}`.trim() : '—';
 const pName = p => esc(pRaw(p));
 const pLink = (id, short) => { const p = X.P[id]; if (!p) return esc(id || '—'); return `<a href="#/piloto/${p.id}" class="${champCls(p)}">${short ? esc((p.s || '').toUpperCase()) : pName(p)}</a>`; };
 const pCell = id => { const p = X.P[id]; if (!p) return '—'; return `${flg(p.iso, p.nac)} ${pLink(id)}`; };
@@ -455,7 +470,30 @@ const gCell = id => { const g = X.G[id]; return g ? `${flg(g.iso, '', g.nome)} $
 const posCls = p => p === 1 ? 'hl1' : p === 2 ? 'hl2' : p === 3 ? 'hl3' : '';
 const initials = p => ((p.n || '')[0] || '') + (p.s || '')[0];
 const NAT_COLORS = {ITA: '#C8102E', GBR: '#012169', ALE: '#222', FRA: '#0055A4', AUT: '#C8102E', AUS: '#00843D', BRA: '#009739', ARG: '#5DA9E9', JAP: '#BC002D', FIN: '#003580', LUX: '#00A1DE', CHL: '#D52B1E', ESP: '#C60B1E', HOL: '#FF6A13', SUE: '#006AA7', EUA: '#3C3B6E', CAN: '#D80621', SUI: '#D52B1E', BEL: '#C8A200', MON: '#CE1126'};
-const pBadge = (id, size = '') => { const p = X.P[id]; return `<span class="badge ${size}" style="--c:${NAT_COLORS[p.nac] || '#176AC7'}" aria-hidden="true"><span>${esc(initials(p).toUpperCase())}</span></span>`; };
+function helmetSVG(h, size = 68) {
+  if (!h) return '';
+  if (h.img) return `<img class="helmet-img" src="${h.img}" alt="Capacete" width="${size}" height="${size}">`;
+  const base = h.base || '#176AC7', stripe = h.stripe || '#FFFFFF', visor = h.visor || '#111827', style = h.style || 'classic', num = h.num || '';
+  let deco = '';
+  if (style === 'classic') deco = `<path d="M16 42 Q48 34 84 44 L84 52 Q48 42 16 50 Z" fill="${stripe}"/>`;
+  else if (style === 'diagonal') deco = `<path d="M14 54 L66 18 L78 24 L26 60 Z" fill="${stripe}"/>`;
+  else if (style === 'top') deco = `<path d="M26 16 Q50 10 74 22 L70 30 Q48 20 28 24 Z" fill="${stripe}"/>`;
+  else if (style === 'star') deco = `<polygon points="44,20 47,29 56,29 49,34 51,43 44,38 37,43 39,34 32,29 41,29" fill="${stripe}"/>`;
+  else if (style === 'check') deco = `<rect x="26" y="22" width="10" height="10" fill="${stripe}"/><rect x="46" y="22" width="10" height="10" fill="${stripe}"/><rect x="36" y="32" width="10" height="10" fill="${stripe}"/>`;
+  return `<svg class="helmet-svg" viewBox="0 0 100 84" width="${size}" height="${Math.round(size * 0.84)}" aria-label="Capacete">
+    <path d="M14 50 C14 22 34 10 58 12 C78 14 88 28 88 48 L88 60 C88 68 80 72 68 72 L24 72 C16 72 14 66 14 58 Z" fill="${base}" stroke="#1f2937" stroke-width="2.5"/>
+    ${deco}
+    <path d="M52 34 L86 36 C89 40 89 48 86 53 L54 53 C49 48 49 39 52 34 Z" fill="${visor}" stroke="#e5e7eb" stroke-width="1.6"/>
+    <path d="M56 38 L80 39" stroke="rgba(255,255,255,.45)" stroke-width="2" stroke-linecap="round"/>
+    ${num ? `<text x="33" y="64" font-family="Archivo,sans-serif" font-weight="800" font-size="14" fill="${stripe}" stroke="#000" stroke-width="0.6">${esc(num)}</text>` : ''}
+  </svg>`;
+}
+const pBadge = (id, size = '') => {
+  const p = X.P[id];
+  if (!p) return '';
+  if (p.avatar) return `<span class="badge ${size} badge-photo" style="--c:${NAT_COLORS[p.nac] || '#176AC7'}" aria-hidden="true"><img src="${p.avatar}" alt="${esc(pFullNormal(p))}"></span>`;
+  return `<span class="badge ${size}" style="--c:${NAT_COLORS[p.nac] || '#176AC7'}" aria-hidden="true"><span>${esc(initials(p).toUpperCase())}</span></span>`;
+};
 const yrs = a => (a || []).join(', ');
 const zP = x => X.P[x] ? pCell(x) : `<span>${esc(x)}</span>`;
 const zC = (nome, cid) => X.C[cid] ? `${flg(X.C[cid].iso, X.C[cid].nac)} <a href="#/construtor/${cid}">${esc(nome)}</a>` : esc(nome);
@@ -820,7 +858,7 @@ function pageRecordes(kind = 'pilotos') {
 }
 
 /* ---------------- TEMPORADAS ---------------- */
-const seasonTabs = (cur) => `<div class="contenttab">${[['temporadas', 'Lista de temporadas'], ['campeoes', 'Campeões e títulos'], ['recordes-temporada', 'Recordes de temporada'], ['paises-temporada', 'Países por temporada']].map(([k, l]) => k === cur ? `<span class="on">${l}</span>` : `<a href="#/${k}">${l}</a>`).join('')}</div>`;
+const seasonTabs = (cur) => `<div class="contenttab">${[['temporadas', 'Lista de temporadas'], ['campeoes', 'Campeões e títulos'], ['recordes-temporada', 'Recordes de temporada'], ['paises-temporada', 'Países por temporada'], ['temporada-2025', '★ Temporada 2025']].map(([k, l]) => k === cur ? `<span class="on">${l}</span>` : `<a href="#/${k}">${l}</a>`).join('')}</div>`;
 function pageTemporadas(dec) {
   const has2025 = H.T.some(t => t.ano === 2025);
   const allT = has2025 ? H.T.slice() : [...H.T, {ano: 2025, emAndamento: true}];
@@ -832,7 +870,7 @@ function pageTemporadas(dec) {
   const margin = y => { const D = H.Z?.[y]?.d; return D && D[1] && D[0][2] != null && D[1][2] != null ? D[0][2] - D[1][2] : null; };
   return seasonTabs('temporadas') + tabs + `<p class="subtitle">Campeões e vices de cada ano, a partir das classificações finais do caderno (1950–2024) e dos documentos de vice-campeões. Clique no ano para ver a classificação completa, corrida a corrida e os líderes da temporada. Em 2005 a temporada foi cancelada após 13 GPs.</p>
   <div class="table-wrap"><table class="datatable seasons"><thead><tr><th class="n">Ano</th><th class="n">GPs</th><th>Campeão de pilotos</th><th class="n">Margem</th><th>Vice de pilotos</th><th>Campeão de construtores</th><th>Vice de construtores</th><th>Motor campeão</th></tr></thead><tbody>${
-    list.map(t => { const m = margin(t.ano); if (t.emAndamento) return `<tr class="season-live"><td class="n"><b>${yLink(t.ano)}</b></td><td class="n muted">${D?.hist?.[2025]?.cal?.length || '—'}</td><td colspan="6"><span class="era-tag">Em andamento</span> <span class="muted small">Temporada 2025 em disputa · <a href="#/jornal">Ver grid 2025 no Jornal »</a></span></td></tr>`; return `<tr><td class="n"><b>${yLink(t.ano)}</b></td><td class="n">${H.Z?.[t.ano]?.n || ''}</td><td>${t.cp ? pCell(t.cp) : '<span class="muted">Cancelada</span>'}</td><td class="n muted">${m != null ? m + ' pts' : ''}</td><td>${t.vp ? pCell(t.vp) : '—'}</td><td>${t.cc ? cCell(t.cc) : '<span class="muted">—</span>'}</td><td>${t.vc ? cCell(t.vc) : '—'}</td><td>${t.mot ? eCell(t.mot) : '<span class="muted">—</span>'}</td></tr>`; }).join('')
+    list.map(t => { const m = margin(t.ano); if (t.emAndamento) return `<tr class="season-live"><td class="n"><b>${yLink(t.ano)}</b></td><td class="n muted">${D?.hist?.[2025]?.cal?.length || '—'}</td><td colspan="6"><span class="era-tag">Em andamento</span> <span class="muted small">Temporada 2025 em disputa · <a href="#/temporada-2025"><b>Abrir Central da Temporada 2025 »</b></a></span></td></tr>`; return `<tr><td class="n"><b>${yLink(t.ano)}</b></td><td class="n">${H.Z?.[t.ano]?.n || ''}</td><td>${t.cp ? pCell(t.cp) : '<span class="muted">Cancelada</span>'}</td><td class="n muted">${m != null ? m + ' pts' : ''}</td><td>${t.vp ? pCell(t.vp) : '—'}</td><td>${t.cc ? cCell(t.cc) : '<span class="muted">—</span>'}</td><td>${t.vc ? cCell(t.vc) : '—'}</td><td>${t.mot ? eCell(t.mot) : '<span class="muted">—</span>'}</td></tr>`; }).join('')
   }</tbody></table></div>`;
 }
 
@@ -1043,7 +1081,7 @@ function pagePiloto(id) {
   const p = X.P[id]; if (!p) return notFound();
   const order = H.P.slice().sort((a, b) => (b.v || 0) - (a.v || 0) || (b.pod || 0) - (a.pod || 0) || (b.gp || 0) - (a.gp || 0));
   const [l, r] = neigh(order, id, x => `#/piloto/${x.id}`, x => pRaw(x));
-  setChrome(pRaw(p), l, r, 'pilotos');
+  setChrome(pFullNormal(p), l, r, 'pilotos');
   const byGP = Object.entries(X.pGP[id] || {}).sort((a, b) => (b[1].v || 0) - (a[1].v || 0) || (b[1].pod || 0) - (a[1].pod || 0) || (b[1].p || 0) - (a[1].p || 0));
   const recs = X.recOf[id] || [];
   const seasonsAsVice = (p.vice || []).map(y => H.T.find(t => t.ano === y));
@@ -1055,6 +1093,9 @@ function pagePiloto(id) {
       <div class="field"><div>Piloto</div><div class="${champCls(p)}">${pName(p)}</div></div>
       <div class="field"><div>Nacionalidade</div><div>${nat(p.iso, p.nac)} ${esc(countryName(p.nac))}</div></div>
       <div class="field"><div>Status</div><div>${status}</div></div>
+      ${p.eqAtual ? `<div class="field"><div>Equipe atual</div><div><b>${esc(p.eqAtual.toUpperCase())}</b></div></div>` : ''}
+      ${p.equipes ? `<div class="field"><div>Equipes</div><div>${esc(p.equipes)}</div></div>` : ''}
+      ${p.helmet ? `<div class="field"><div>Capacete</div><div>${helmetSVG(p.helmet, 64)}</div></div>` : ''}
       <div class="field"><div>Títulos</div><div>${p.tit ? `${p.tit.length} (${p.tit.map(yLink).join(', ')})` : '—'}</div></div>
       <div class="field"><div>Vice-campeonatos</div><div>${p.vice ? `${p.vice.length} (${yrs(p.vice)})` : '—'}</div></div>
       <div class="field"><div>Grandes Prêmios</div><div>${p.gp ? `${fmt(p.gp)} · ${rk('gp')}` : '—'}</div></div>
@@ -1101,11 +1142,14 @@ function pageConstrutor(id) {
   const eng = X.E[id];
   const years = H.T.filter(t => t.vc === id || t.cc === id);
   return `<div class="profile">
-    <div class="pic"><div class="pic-hero">${c.iso ? `<span class="pic-flag-wrap"><img class="pic-flag" src="https://flagcdn.com/w160/${esc(c.iso)}.png" alt="" width="140"><i class="pic-flag-sheen"></i></span>` : ''}<span class="badge lg" style="--c:#176AC7;border-radius:8px"><span>${esc(c.nome.slice(0, 3).toUpperCase())}</span></span></div><div class="num">${c.v || 0} <i>vitórias</i></div></div>
+    <div class="pic"><div class="pic-hero">${c.iso ? `<span class="pic-flag-wrap"><img class="pic-flag" src="https://flagcdn.com/w160/${esc(c.iso)}.png" alt="" width="140"><i class="pic-flag-sheen"></i></span>` : ''}${c.logo ? `<span class="badge lg badge-photo" style="--c:${esc(c.cor || '#176AC7')};border-radius:8px"><img src="${c.logo}" alt="${esc(c.nome)}"></span>` : `<span class="badge lg" style="--c:${esc(c.cor || '#176AC7')};border-radius:8px"><span>${esc(c.nome.slice(0, 3).toUpperCase())}</span></span>`}</div><div class="num">${c.v || 0} <i>vitórias</i></div></div>
     <fieldset class="facts">
       <div class="field"><div>Construtor</div><div class="${champCls(c)}">${esc(c.nome)}</div></div>
       <div class="field"><div>Nacionalidade</div><div>${nat(c.iso, c.nac)} ${esc(countryName(c.nac))}</div></div>
       <div class="field"><div>Status</div><div>${c.camp === 'ativo' ? '<span class="ch-a">Campeão — em atividade</span>' : c.camp === 'ex' ? '<span class="ch-x">Campeão — não ativo</span>' : isActiveCons(c) ? '<span class="act-cur">Construtor ativo no grid atual da F1</span>' : 'Sem título de construtores'}</div></div>
+      ${c.sede ? `<div class="field"><div>Sede</div><div>${esc(c.sede)}</div></div>` : ''}
+      ${c.motorAtual ? `<div class="field"><div>Motor</div><div>${esc(c.motorAtual)}</div></div>` : ''}
+      ${c.pilotosAtuais ? `<div class="field"><div>Pilotos atuais</div><div>${esc(c.pilotosAtuais)}</div></div>` : ''}
       <div class="field"><div>Vitórias</div><div>${c.v || 0}${X.rankC.v[id] ? ` · ${ord(X.rankC.v[id])} no ranking` : ''}</div></div>
       <div class="field"><div>Pole-positions</div><div>${c.p || 0}${X.rankC.p[id] ? ` · ${ord(X.rankC.p[id])} no ranking` : ''}</div></div>
       <div class="field"><div>Títulos</div><div>${c.tit ? `${c.tit.length} (${c.tit.map(yLink).join(', ')})` : '—'}</div></div>
@@ -1871,6 +1915,45 @@ function edPilotosHTML() {
         <label class="full">Anos dos títulos (separados por vírgula)<input name="tit" value="${esc((cur.tit || []).join(', '))}" placeholder="Ex.: 2021, 2024"></label>
         <label class="full">Anos de vice-campeonato (separados por vírgula)<input name="vice" value="${esc((cur.vice || []).join(', '))}" placeholder="Ex.: 2020, 2023"></label>
       </div>
+      <fieldset class="ed-recgrp" style="margin-top:10px">
+        <legend><b>Ícone, Capacete & Equipes</b></legend>
+        <div class="ed-visual-row">
+          <div class="ed-vis-box">
+            <div class="small muted">Ícone / Foto do piloto</div>
+            <div id="edAvatarPrev" style="margin:6px 0">${pBadge(cur.id)}</div>
+            <input type="hidden" name="avatar" id="edAvatarVal" value="${esc(cur.avatar || '')}">
+            <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:center">
+              <label class="btn-small ghost sp-up-lbl">📷 Trocar ícone<input type="file" id="edAvatarFile" accept="image/*" hidden></label>
+              <button type="button" id="edAvatarClear" class="btn-small ghost">Limpar</button>
+            </div>
+          </div>
+          <div class="ed-vis-box">
+            <div class="small muted">Capacete</div>
+            <div id="edHelmetPrev" style="margin:6px 0">${helmetSVG(cur.helmet || {base: NAT_COLORS[cur.nac] || '#176AC7', stripe:'#FFFFFF', visor:'#111827', style:'classic', num:''}, 74)}</div>
+            <input type="hidden" name="h_img" id="edHelmetImgVal" value="${esc(cur.helmet?.img || '')}">
+            <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:center">
+              <label class="btn-small ghost sp-up-lbl">📷 PNG capacete<input type="file" id="edHelmetImgFile" accept="image/*" hidden></label>
+              <button type="button" id="edHelmetImgClear" class="btn-small ghost">Usar SVG</button>
+            </div>
+          </div>
+        </div>
+        <div class="ed-grid" style="margin-top:8px">
+          <label>Cor base capacete<input type="color" name="h_base" value="${esc(cur.helmet?.base || NAT_COLORS[cur.nac] || '#176AC7')}"></label>
+          <label>Cor faixa<input type="color" name="h_stripe" value="${esc(cur.helmet?.stripe || '#ffffff')}"></label>
+          <label>Cor viseira<input type="color" name="h_visor" value="${esc(cur.helmet?.visor || '#111827')}"></label>
+          <label>Desenho<select name="h_style">
+            <option value="classic" ${(cur.helmet?.style||'classic')==='classic'?'selected':''}>Faixa Clássica</option>
+            <option value="diagonal" ${cur.helmet?.style==='diagonal'?'selected':''}>Diagonal</option>
+            <option value="top" ${cur.helmet?.style==='top'?'selected':''}>Topo</option>
+            <option value="star" ${cur.helmet?.style==='star'?'selected':''}>Estrela</option>
+            <option value="check" ${cur.helmet?.style==='check'?'selected':''}>Xadrez</option>
+          </select></label>
+          <label>Número no capacete<input name="h_num" value="${esc(cur.helmet?.num || '')}" maxlength="3" placeholder="Ex: 1"></label>
+          <label>Equipe atual<input name="eqAtual" value="${esc(cur.eqAtual || '')}" placeholder="Ex: FERRARI"></label>
+          <label class="full">Equipes na carreira (separadas por vírgula)<input name="equipes" value="${esc(cur.equipes || '')}" placeholder="Ex: SAUBER (2025), HAAS (2023–2024)"></label>
+          <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" name="ativo" ${isActiveF1(cur) ? 'checked' : ''} style="width:auto"> Piloto ativo (grid atual)</label>
+        </div>
+      </fieldset>
       <div class="ed-actions">
         <button type="submit" class="btn-small ed-btn-save">💾 Salvar piloto</button>
         <button type="button" id="edDelItem" class="btn-small ghost ed-btn-danger-txt">Excluir piloto</button>
@@ -1907,6 +1990,27 @@ function edConstrutoresHTML() {
         <label class="full">Anos dos títulos<input name="tit" value="${esc((cur.tit || []).join(', '))}"></label>
         <label class="full">Anos de vice-campeonato<input name="vice" value="${esc((cur.vice || []).join(', '))}"></label>
       </div>
+      <fieldset class="ed-recgrp" style="margin-top:10px">
+        <legend><b>Ícone / Logo, Cor Oficial & Equipe</b></legend>
+        <div class="ed-visual-row">
+          <div class="ed-vis-box">
+            <div class="small muted">Ícone / Logo do construtor</div>
+            <div id="edLogoPrev" style="margin:6px 0">${cur.logo ? `<span class="badge badge-photo" style="--c:${esc(cur.cor || '#176AC7')};border-radius:8px"><img src="${cur.logo}"></span>` : `<span class="badge" style="--c:${esc(cur.cor || '#176AC7')};border-radius:8px"><span>${esc(cur.nome.slice(0, 3).toUpperCase())}</span></span>`}</div>
+            <input type="hidden" name="logo" id="edLogoVal" value="${esc(cur.logo || '')}">
+            <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:center">
+              <label class="btn-small ghost sp-up-lbl">📷 Trocar ícone<input type="file" id="edLogoFile" accept="image/*" hidden></label>
+              <button type="button" id="edLogoClear" class="btn-small ghost">Limpar</button>
+            </div>
+          </div>
+          <div class="ed-grid" style="flex:1">
+            <label>Cor oficial da equipe<input type="color" name="cor" value="${esc(cur.cor || '#176AC7')}"></label>
+            <label>Sede<input name="sede" value="${esc(cur.sede || '')}" placeholder="Ex: Maranello, Itália"></label>
+            <label>Motor atual<input name="motorAtual" value="${esc(cur.motorAtual || '')}" placeholder="Ex: Ferrari"></label>
+            <label>Pilotos atuais<input name="pilotosAtuais" value="${esc(cur.pilotosAtuais || '')}" placeholder="Ex: ARTURO, ALONSO"></label>
+            <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" name="ativo" ${isActiveCons(cur) ? 'checked' : ''} style="width:auto"> Construtor ativo (grid atual)</label>
+          </div>
+        </div>
+      </fieldset>
       <div class="ed-actions">
         <button type="submit" class="btn-small ed-btn-save">💾 Salvar construtor</button>
         <button type="button" id="edDelItem" class="btn-small ghost ed-btn-danger-txt">Excluir construtor</button>
@@ -2165,6 +2269,18 @@ function saveEditorForm(form) {
     }
     const tit = parseYrs(fd.get('tit')); if (tit.length) p.tit = tit; else delete p.tit;
     const vice = parseYrs(fd.get('vice')); if (vice.length) p.vice = vice; else delete p.vice;
+    const av = String(fd.get('avatar') || ''); if (av) p.avatar = av; else delete p.avatar;
+    const eqA = String(fd.get('eqAtual') || '').trim(); if (eqA) p.eqAtual = eqA; else delete p.eqAtual;
+    const eqs = String(fd.get('equipes') || '').trim(); if (eqs) p.equipes = eqs; else delete p.equipes;
+    if (fd.get('ativo') === 'on') p.ativo = true; else delete p.ativo;
+    p.helmet = {
+      base: String(fd.get('h_base') || '#176AC7'),
+      stripe: String(fd.get('h_stripe') || '#ffffff'),
+      visor: String(fd.get('h_visor') || '#111827'),
+      style: String(fd.get('h_style') || 'classic'),
+      num: String(fd.get('h_num') || '').trim(),
+      img: String(fd.get('h_img') || '')
+    };
     ED.sel = p.id;
     edPersist('H', `Piloto ${pRaw(p)} salvo!`);
     route();
@@ -2177,6 +2293,12 @@ function saveEditorForm(form) {
     for (const k of ['v', 'p']) { const val = parseIntOr0(fd.get(k)); if (val) c[k] = val; else delete c[k]; }
     const tit = parseYrs(fd.get('tit')); if (tit.length) c.tit = tit; else delete c.tit;
     const vice = parseYrs(fd.get('vice')); if (vice.length) c.vice = vice; else delete c.vice;
+    const lg = String(fd.get('logo') || ''); if (lg) c.logo = lg; else delete c.logo;
+    const cor = String(fd.get('cor') || ''); if (cor) c.cor = cor; else delete c.cor;
+    const sede = String(fd.get('sede') || '').trim(); if (sede) c.sede = sede; else delete c.sede;
+    const mAt = String(fd.get('motorAtual') || '').trim(); if (mAt) c.motorAtual = mAt; else delete c.motorAtual;
+    const pAt = String(fd.get('pilotosAtuais') || '').trim(); if (pAt) c.pilotosAtuais = pAt; else delete c.pilotosAtuais;
+    if (fd.get('ativo') === 'on') c.ativo = true; else delete c.ativo;
     ED.sel = c.id;
     edPersist('H', `Construtor ${c.nome} salvo!`);
     route();
@@ -3023,16 +3145,6 @@ function pageF2(sub = '') {
       <div class="bkpi"><b>${nNacs}</b><span>Nações campeãs</span></div>
       <div class="bkpi"><b>${f1Grads}</b><span>Campeões que chegaram à F1</span></div>
     </div>
-    <div class="homebloc base-standings">
-      <span class="label-right">Classificação Final · F2 2024</span>
-      <h4>Temporada <b>2024 — Top 10 Pilotos</b></h4>
-      ${tblw('<th>Pos</th><th>Piloto</th><th>Equipe</th><th class="num">Pts</th>', B.top2024.map(r => `<tr>
-        <td class="pos ${r.pos===1?'p1':r.pos===2?'p2':r.pos===3?'p3':''}">${r.pos}º</td>
-        <td>${baseDriver(r.p, r.nac)}${r.rookie ? ' <span class="rk-tag">Rookie</span>' : ''}</td>
-        <td><b>${esc(r.eq.toUpperCase())}</b></td>
-        <td class="num"><b>${r.pts}</b></td>
-      </tr>`).join(''))}
-    </div>
     <p class="subtitle">Cronologia completa da Fórmula 2 / GP2 (1983–2025) com pontos de campeões, vice-campeões e construtores (extraídos de <i>História F2/GP2</i> e Classificação Final 2024). ${champLegend()}</p>
     ${tblw('<th>Ano</th><th>Era</th><th>Campeão (Equipe · Pts)</th><th>Vice-Campeão (Equipe · Pts)</th><th>Construtor Campeão</th>', camps.map(r => {
       if (r.emAndamento) {
@@ -3579,6 +3691,306 @@ function edSuperlicencaHTML(editIdx = null) {
   </table></div>`;
 }
 
+
+/* ==================== CENTRAL COMPLETA DA TEMPORADA 2025 ==================== */
+const DEFAULT_S25 = {
+  ano: 2025,
+  ptsScale: [25, 18, 15, 12, 10, 8, 6, 4, 2, 1],
+  flBonus: true,
+  teams: [
+    {id:'ferrari', nome:'FERRARI', cor:'#DC0000', nac:'ITA'},
+    {id:'aston-martin', nome:'ASTON MARTIN', cor:'#006F62', nac:'GBR'},
+    {id:'haas', nome:'HAAS', cor:'#787878', nac:'EUA'},
+    {id:'toyota', nome:'TOYOTA', cor:'#CC0000', nac:'JAP'},
+    {id:'red-bull', nome:'RED BULL', cor:'#1E41FF', nac:'AUT'},
+    {id:'sauber', nome:'SAUBER', cor:'#D62828', nac:'SUI'},
+    {id:'alpine', nome:'ALPINE', cor:'#0090FF', nac:'FRA'},
+    {id:'alphatauri', nome:'ALPHATAURI', cor:'#4E7C9B', nac:'ITA'},
+    {id:'williams', nome:'WILLIAMS', cor:'#002B5C', nac:'GBR'},
+    {id:'mclaren', nome:'MCLAREN', cor:'#FF8700', nac:'GBR'}
+  ],
+  drivers: [
+    {id:'arturo', nome:'M. Arturo', nac:'ARG', team:'ferrari'},
+    {id:'alonso', nome:'F. Alonso', nac:'ESP', team:'ferrari'},
+    {id:'hessels', nome:'D. Hessels', nac:'AUT', team:'aston-martin'},
+    {id:'verstappen', nome:'M. Verstappen', nac:'HOL', team:'aston-martin'},
+    {id:'schiavincho', nome:'M. Schiavincho', nac:'ITA', team:'haas'},
+    {id:'kerts', nome:'M. Kerts', nac:'ALE', team:'haas'},
+    {id:'van-lotter', nome:'R. Van Lotter', nac:'HOL', team:'toyota'},
+    {id:'bottas', nome:'V. Bottas', nac:'FIN', team:'toyota'},
+    {id:'korilev', nome:'I. Korilev', nac:'UCR', team:'red-bull'},
+    {id:'sarran', nome:'A. Sarran', nac:'ARG', team:'red-bull'},
+    {id:'figguler', nome:'B. Figguler', nac:'FRA', team:'sauber'},
+    {id:'sampieri', nome:'Filippo Sampieri', nac:'ITA', team:'sauber'},
+    {id:'vincel', nome:'H. Vincel', nac:'GBR', team:'alpine'},
+    {id:'smith', nome:'H. Smith', nac:'NZL', team:'alpine'},
+    {id:'becinu', nome:'T. Becinu', nac:'ROM', team:'alphatauri'},
+    {id:'giardini', nome:'I. Giardini', nac:'ITA', team:'alphatauri'},
+    {id:'melaise', nome:'C. Melaise', nac:'AUS', team:'williams'},
+    {id:'valsecchi', nome:'D. Valsecchi', nac:'ITA', team:'williams'},
+    {id:'joebbes', nome:'P. Joebbes', nac:'BEL', team:'mclaren'},
+    {id:'raikkonen', nome:'K. Raikkonen', nac:'FIN', team:'mclaren'}
+  ],
+  races: []
+};
+
+function getS25() {
+  const saved = store.get('sff1.season2025', null);
+  if (saved) return saved;
+  const s = JSON.parse(JSON.stringify(DEFAULT_S25));
+  const cal = (D && D.hist && D.hist[2025] && D.hist[2025].cal && D.hist[2025].cal.length)
+    ? D.hist[2025].cal
+    : ['GP da Austrália','GP da China','GP do Japão','GP do Bahrein','GP da Arábia Saudita','GP de Miami','GP da Emília-Romanha','GP de Mônaco','GP da Espanha','GP do Canadá','GP da Áustria','GP da Grã-Bretanha','GP da Bélgica','GP da Hungria','GP dos Países Baixos','GP da Itália','GP do Azerbaijão','GP de Singapura','GP dos Estados Unidos','GP do México','GP de São Paulo','GP de Las Vegas','GP do Catar','GP de Abu Dhabi'];
+  s.races = cal.map((gp, i) => ({
+    etapa: i + 1,
+    gp: typeof gp === 'string' ? gp : (gp.nome || gp.gp || `Etapa ${i + 1}`),
+    data: '',
+    done: false,
+    top10: [],
+    pole: '',
+    fl: '',
+    dnfs: [],
+    sprint: [],
+    notas: ''
+  }));
+  return s;
+}
+
+function calcS25(S) {
+  const dMap = new Map(S.drivers.map(d => [d.id, {...d, pts:0, v:0, pod:0, p:0, fl:0, dnf:0, inPts:0, res:{}}]));
+  const tMap = new Map(S.teams.map(t => [t.id, {...t, pts:0, v:0, pod:0, p:0, fl:0, dnf:0}]));
+  const scale = S.ptsScale || [25,18,15,12,10,8,6,4,2,1];
+  const spScale = [8,7,6,5,4,3,2,1];
+  let doneCount = 0;
+  for (const r of S.races) {
+    if (!r.done) continue;
+    doneCount++;
+    const top10 = r.top10 || [];
+    top10.forEach((did, idx) => {
+      if (!did || !dMap.has(did)) return;
+      const d = dMap.get(did), t = tMap.get(d.team);
+      const pts = scale[idx] || 0;
+      d.pts += pts; d.inPts++;
+      if (idx === 0) { d.v++; if (t) t.v++; }
+      if (idx < 3) { d.pod++; if (t) t.pod++; }
+      if (t) t.pts += pts;
+      d.res[r.etapa] = {pos: idx + 1, pts, pole: r.pole === did, fl: r.fl === did};
+    });
+    if (r.pole && dMap.has(r.pole)) {
+      const d = dMap.get(r.pole), t = tMap.get(d.team);
+      d.p++; if (t) t.p++;
+      if (!d.res[r.etapa]) d.res[r.etapa] = {pos: null, pts: 0, pole: true, fl: r.fl === r.pole};
+    }
+    if (r.fl && dMap.has(r.fl)) {
+      const d = dMap.get(r.fl), t = tMap.get(d.team);
+      d.fl++; if (t) t.fl++;
+      if (S.flBonus && top10.includes(r.fl)) {
+        d.pts += 1; if (t) t.pts += 1;
+        if (d.res[r.etapa]) d.res[r.etapa].pts += 1;
+      }
+    }
+    (r.sprint || []).forEach((did, idx) => {
+      if (!did || !dMap.has(did)) return;
+      const pts = spScale[idx] || 0;
+      const d = dMap.get(did), t = tMap.get(d.team);
+      d.pts += pts; if (t) t.pts += pts;
+    });
+    (r.dnfs || []).forEach(did => {
+      if (!did || !dMap.has(did)) return;
+      const d = dMap.get(did), t = tMap.get(d.team);
+      d.dnf++; if (t) t.dnf++;
+      d.res[r.etapa] = {pos: 'DNF', pts: 0, pole: r.pole === did, fl: r.fl === did};
+    });
+  }
+  const drivers = [...dMap.values()].sort((a, b) => b.pts - a.pts || b.v - a.v || b.pod - a.pod || a.nome.localeCompare(b.nome));
+  const teams = [...tMap.values()].sort((a, b) => b.pts - a.pts || b.v - a.v || b.pod - a.pod || a.nome.localeCompare(b.nome));
+  return {drivers, teams, dMap, tMap, doneCount};
+}
+
+function pageTemporada2025(sub = '', param = null) {
+  const S = getS25();
+  const C = calcS25(S);
+  const subs = [
+    ['', 'Classificação'],
+    ['corridas', `Corridas (${C.doneCount}/${S.races.length})`],
+    ['matriz', 'Tabela Cruzada'],
+    ['estatisticas', 'Estatísticas 2025'],
+    ['grid', 'Grid & Config']
+  ];
+  const cur = subs.some(x => x[0] === sub) ? sub : '';
+  setChrome('Temporada 2025 · Central do Campeonato', {href:'#/temporada/2024', text:'2024'}, {href:'#/jornal', text:'Jornal'}, 'temporadas');
+
+  const drvLabel = d => baseDriver(d.nome, d.nac);
+  const teamBadge = tid => {
+    const t = C.tMap.get(tid);
+    return t ? `<span class="s25-tbar" style="--tc:${esc(t.cor)}">${esc(t.nome.toUpperCase())}</span>` : '—';
+  };
+  const topTabs = seasonTabs('temporada-2025') + `<div class="alpha" style="margin-bottom:12px">${subs.map(([k, l]) => `<a href="#/temporada-2025${k ? '/' + k : ''}" class="${k === cur ? 'Fav' : ''}">${l}</a>`).join('')}</div>`;
+
+  let body = '';
+  if (cur === '') {
+    const leadD = C.drivers[0], leadT = C.teams[0];
+    const topW = C.drivers.slice().sort((a, b) => b.v - a.v || b.pts - a.pts)[0];
+    body = `
+    <div class="base-kpis">
+      <div class="bkpi"><b>${C.doneCount} / ${S.races.length}</b><span>Etapas disputadas</span></div>
+      <div class="bkpi"><b>${leadD && leadD.pts ? esc(formatBaseName(leadD.nome)) : '—'}</b><span>Líder de Pilotos (${leadD?.pts || 0} pts)</span></div>
+      <div class="bkpi"><b>${leadT && leadT.pts ? esc(leadT.nome) : '—'}</b><span>Líder Construtores (${leadT?.pts || 0} pts)</span></div>
+      <div class="bkpi"><b>${topW && topW.v ? `${esc(formatBaseName(topW.nome))} (${topW.v})` : '0 vitórias'}</b><span>Mais vitórias em 2025</span></div>
+    </div>
+    <div class="two-col">
+      <div>
+        <h4>Campeonato de <b>Pilotos 2025</b></h4>
+        ${tblw('<th>#</th><th>Piloto</th><th>Equipe</th><th class="n">V</th><th class="n">Pód</th><th class="n">Pts</th><th class="n">Dif</th>', C.drivers.map((d, i) => `<tr>
+          <td class="pos ${i===0?'p1':i===1?'p2':i===2?'p3':''}">${i + 1}º</td>
+          <td>${drvLabel(d)}</td>
+          <td class="small">${teamBadge(d.team)}</td>
+          <td class="n">${d.v || ''}</td>
+          <td class="n">${d.pod || ''}</td>
+          <td class="n"><b>${d.pts}</b></td>
+          <td class="n muted small">${i === 0 || !leadD.pts ? '—' : `-${leadD.pts - d.pts}`}</td>
+        </tr>`).join(''))}
+      </div>
+      <div>
+        <h4>Campeonato de <b>Construtores 2025</b></h4>
+        ${tblw('<th>#</th><th>Equipe</th><th class="n">V</th><th class="n">Pód</th><th class="n">Pol</th><th class="n">Pts</th><th class="n">Dif</th>', C.teams.map((t, i) => `<tr>
+          <td class="pos ${i===0?'p1':i===1?'p2':i===2?'p3':''}">${i + 1}º</td>
+          <td>${baseFlg(t.nac)} ${teamBadge(t.id)}</td>
+          <td class="n">${t.v || ''}</td>
+          <td class="n">${t.pod || ''}</td>
+          <td class="n">${t.p || ''}</td>
+          <td class="n"><b>${t.pts}</b></td>
+          <td class="n muted small">${i === 0 || !leadT.pts ? '—' : `-${leadT.pts - t.pts}`}</td>
+        </tr>`).join(''))}
+        <p class="small muted" style="margin-top:8px">Registre os resultados de cada GP na sub-aba <a href="#/temporada-2025/corridas"><b>Corridas</b></a> para atualizar automaticamente as tabelas, a matriz cruzada e as estatísticas.</p>
+      </div>
+    </div>`;
+  } else if (cur === 'corridas') {
+    const editEt = param ? Number(param) : null;
+    const editR = editEt ? S.races.find(r => r.etapa === editEt) : null;
+    const drvOpts = sel => `<option value="">— Selecionar —</option>` + S.drivers.map(d => `<option value="${esc(d.id)}" ${d.id === sel ? 'selected' : ''}>${esc(formatBaseName(d.nome))} (${esc(C.tMap.get(d.team)?.nome || '')})</option>`).join('');
+    const editForm = editR ? `
+    <div class="ed-card" style="margin-bottom:14px;border-left:4px solid var(--blue)">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:8px">
+        <h4 style="margin:0">Etapa ${editR.etapa} — <b>${esc(editR.gp)}</b></h4>
+        <a href="#/temporada-2025/corridas" class="btn-small ghost">✕ Fechar editor</a>
+      </div>
+      <form id="s25RaceForm" data-etapa="${editR.etapa}">
+        <div class="ed-grid">
+          <label>Nome do GP<input name="gp" value="${esc(editR.gp)}" required></label>
+          <label>Data<input name="data" value="${esc(editR.data || '')}" placeholder="Ex: 16/03/2025"></label>
+          <label>Pole Position<select name="pole">${drvOpts(editR.pole)}</select></label>
+          <label>Volta Mais Rápida ${S.flBonus ? '(+1 pt Top 10)' : ''}<select name="fl">${drvOpts(editR.fl)}</select></label>
+          <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" name="done" ${editR.done ? 'checked' : ''} style="width:auto"> Corrida concluída (contar pontos)</label>
+        </div>
+        <h5 style="margin:10px 0 6px">Classificação da Corrida (Top 10)</h5>
+        <div class="ed-grid">
+          ${[0,1,2,3,4,5,6,7,8,9].map(idx => `<label>${idx + 1}º lugar (${S.ptsScale[idx] || 0} pts)<select name="p${idx}">${drvOpts(editR.top10?.[idx] || '')}</select></label>`).join('')}
+        </div>
+        <details style="margin-top:8px"><summary class="small" style="cursor:pointer;font-weight:700;color:var(--link)">+ Sprint (Top 8 opcional) e Abandonos (DNFs)</summary>
+          <div class="ed-grid" style="margin-top:8px">
+            ${[0,1,2,3,4,5,6,7].map(idx => `<label>Sprint ${idx + 1}º (${8 - idx} pts)<select name="sp${idx}">${drvOpts(editR.sprint?.[idx] || '')}</select></label>`).join('')}
+          </div>
+          <div style="margin-top:8px"><div class="small muted" style="margin-bottom:4px">Abandonos (DNFs):</div>
+            <div class="s25-dnf-grid">${S.drivers.map(d => `<label><input type="checkbox" name="dnf" value="${esc(d.id)}" ${(editR.dnfs || []).includes(d.id) ? 'checked' : ''}> ${esc(formatBaseName(d.nome))}</label>`).join('')}</div>
+          </div>
+        </details>
+        <label style="display:block;margin-top:8px;font-size:12px">Notas / Resumo da prova<input name="notas" value="${esc(editR.notas || '')}" style="width:100%;padding:5px;border:1px solid var(--soft-rule);background:var(--paper);color:var(--text)" placeholder="Ex: Chuva na volta 30, safety car..."></label>
+        <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+          <button type="submit" class="btn-small ed-btn-save">💾 Salvar resultado da Etapa ${editR.etapa}</button>
+          <button type="button" id="s25DelRace" data-etapa="${editR.etapa}" class="btn-small ghost">Remover GP do calendário</button>
+        </div>
+      </form>
+    </div>` : '';
+
+    body = editForm + `
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+      <p class="subtitle" style="margin:0">Calendário completo de 2025 (${S.races.length} etapas · ${C.doneCount} concluídas). Clique em qualquer etapa para registrar ou editar o resultado.</p>
+      <button type="button" id="s25AddRace" class="btn-small">+ Adicionar GP</button>
+    </div>
+    ${tblw('<th class="n">#</th><th>Grande Prêmio</th><th>Status</th><th>Vencedor</th><th>Equipe</th><th>Pole</th><th>Volta Rápida</th><th>Ação</th>', S.races.map(r => {
+      const w = r.top10?.[0] && C.dMap.get(r.top10[0]);
+      const po = r.pole && C.dMap.get(r.pole);
+      const fl = r.fl && C.dMap.get(r.fl);
+      return `<tr class="${r.etapa === editEt ? 'season-live' : ''}">
+        <td class="n mono"><b>${r.etapa}</b></td>
+        <td><b>${esc(r.gp)}</b>${r.data ? `<div class="small muted">${esc(r.data)}</div>` : ''}</td>
+        <td>${r.done ? '<span class="up">Concluída</span>' : '<span class="muted">Agendada</span>'}</td>
+        <td>${w ? drvLabel(w) : '<span class="muted">—</span>'}</td>
+        <td class="small">${w ? teamBadge(w.team) : '<span class="muted">—</span>'}</td>
+        <td class="small">${po ? esc(formatBaseName(po.nome)) : '<span class="muted">—</span>'}</td>
+        <td class="small">${fl ? esc(formatBaseName(fl.nome)) : '<span class="muted">—</span>'}</td>
+        <td><a href="#/temporada-2025/corridas/${r.etapa}" class="btn-small ghost">✎ ${r.done ? 'Editar' : 'Registrar'}</a></td>
+      </tr>`;
+    }).join(''))}`;
+  } else if (cur === 'matriz') {
+    const doneRaces = S.races.filter(r => r.done);
+    if (!doneRaces.length) {
+      body = `<div class="empty">Nenhuma corrida concluída em 2025 ainda. <a href="#/temporada-2025/corridas">Registrar a 1ª etapa »</a></div>`;
+    } else {
+      const hdr = '<th>#</th><th>Piloto</th>' + doneRaces.map(r => `<th class="c small" title="${esc(r.gp)}">E${r.etapa}</th>`).join('') + '<th class="n">Pts</th>';
+      const rows = C.drivers.map((d, i) => `<tr>
+        <td class="pos">${i + 1}º</td>
+        <td style="white-space:nowrap">${drvLabel(d)}</td>
+        ${doneRaces.map(r => {
+          const x = d.res[r.etapa];
+          if (!x) return '<td class="c muted">—</td>';
+          const cls = x.pos === 1 ? 'mx-1' : x.pos === 2 ? 'mx-2' : x.pos === 3 ? 'mx-3' : x.pos === 'DNF' ? 'mx-dnf' : x.pts > 0 ? 'mx-pts' : '';
+          const txt = x.pos === 'DNF' ? 'DNF' : (x.pos ? `${x.pos}º` : '—');
+          return `<td class="c ${cls}">${x.pole ? '<b>' : ''}${txt}${x.pole ? '</b>' : ''}${x.fl ? '<i>*</i>' : ''}</td>`;
+        }).join('')}
+        <td class="n"><b>${d.pts}</b></td>
+      </tr>`).join('');
+      body = `<p class="subtitle">Tabela cruzada Piloto × Etapa de 2025. <b>Negrito</b> = Pole Position · <i>*</i> = Volta Mais Rápida · Vermelho = DNF.</p>${tblw(hdr, rows)}`;
+    }
+  } else if (cur === 'estatisticas') {
+    const statBlk = (title, fn, unit) => {
+      const rows = C.drivers.filter(d => fn(d) > 0).sort((a, b) => fn(b) - fn(a) || b.pts - a.pts).slice(0, 10);
+      return `<div><h5>${title}</h5>${rows.length ? tblw('<th>#</th><th>Piloto</th><th class="n">Total</th>', rows.map((d, i) => `<tr><td class="pos">${i + 1}º</td><td>${drvLabel(d)}</td><td class="n"><b>${fn(d)}</b> ${unit}</td></tr>`).join('')) : '<div class="empty">Sem registros ainda.</div>'}</div>`;
+    };
+    body = `<p class="subtitle">Estatísticas acumuladas da temporada 2025 (${C.doneCount} etapas disputadas).</p>
+    <div class="leaders">
+      ${statBlk('Mais <b>vitórias</b> em 2025', d => d.v, '')}
+      ${statBlk('Mais <b>poles</b> em 2025', d => d.p, '')}
+      ${statBlk('Mais <b>pódios</b> em 2025', d => d.pod, '')}
+      ${statBlk('Mais <b>voltas rápidas</b> em 2025', d => d.fl, '')}
+      ${statBlk('Mais chegadas nos <b>pontos</b>', d => d.inPts, '')}
+      ${statBlk('Mais <b>abandonos (DNFs)</b>', d => d.dnf, '')}
+    </div>`;
+  } else if (cur === 'grid') {
+    body = `
+    <div class="ed-card" style="margin-bottom:12px">
+      <h4>Configurações & Backup da Temporada 2025</h4>
+      <form id="s25CfgForm" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
+        <label style="display:flex;align-items:center;gap:6px;font-size:12.5px"><input type="checkbox" name="flBonus" ${S.flBonus ? 'checked' : ''}> Ponto extra para Volta Mais Rápida (Top 10)</label>
+        <button type="submit" class="btn-small ed-btn-save">Salvar regra</button>
+      </form>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button type="button" id="s25Export" class="btn-small">⬇ Exportar temporada_2025.json</button>
+        <label class="btn-small ghost ed-import-lbl">⬆ Importar JSON<input type="file" id="s25Import" accept=".json,application/json" hidden></label>
+        <button type="button" id="s25Reset" class="btn-small ghost">↺ Restaurar 2025 padrão</button>
+      </div>
+    </div>
+    <h4>Grid 2025 (20 pilotos · 10 equipes)</h4>
+    <p class="subtitle">Os nomes e equipes vêm sincronizados com o Silly Season 2025. Você pode adicionar um novo piloto substituto abaixo.</p>
+    <form id="s25AddDrvForm" class="ed-card ed-grid" style="margin-bottom:12px">
+      <label>Nome do piloto<input name="nome" placeholder="Ex: L. Lawson" required></label>
+      <label>País (sigla)<input name="nac" placeholder="Ex: NZL" maxlength="4" required></label>
+      <label>Equipe<select name="team">${S.teams.map(t => `<option value="${esc(t.id)}">${esc(t.nome)}</option>`).join('')}</select></label>
+      <div style="display:flex;align-items:flex-end"><button type="submit" class="btn-small ed-btn-save">+ Adicionar piloto ao grid</button></div>
+    </form>
+    ${tblw('<th>Piloto</th><th>País</th><th>Equipe</th><th class="n">Pts</th><th>Ação</th>', S.drivers.map((d, idx) => `<tr>
+      <td>${drvLabel(d)}</td>
+      <td>${baseNat(d.nac)}</td>
+      <td>${teamBadge(d.team)}</td>
+      <td class="n"><b>${C.dMap.get(d.id)?.pts || 0}</b></td>
+      <td><button type="button" class="btn-small ghost s25-del-drv" data-idx="${idx}">Remover</button></td>
+    </tr>`).join(''))}`;
+  }
+
+  return topTabs + body;
+}
+
 function route() {
   const parts = (location.hash.replace(/^#\/?/, '') || '').split('/').filter(Boolean).map(decodeURIComponent);
   const [p, a, b, d] = parts;
@@ -3588,7 +4000,8 @@ function route() {
     case 'estatisticas': html = pageEstatisticas(a); break;
     case 'recordes': html = pageRecordes(a); break;
     case 'temporadas': html = pageTemporadas(a); break;
-    case 'temporada': html = (H.Z?.[a] || !D?.hist[a]) ? pageTemporada(a) : pageTemporadaDoc(a); break;
+    case 'temporada': html = a === '2025' ? pageTemporada2025(b, d) : ((H.Z?.[a] || !D?.hist[a]) ? pageTemporada(a) : pageTemporadaDoc(a)); break;
+    case 'temporada-2025': html = pageTemporada2025(a, b); break;
     case 'corrida': html = pageCorrida(a, b); break;
     case 'editor': html = pageEditor(a, b, d); break;
     case 'campeoes': html = pageCampeoes(); break;
@@ -3851,6 +4264,127 @@ function bindPage() {
     }));
     $('#jnReset')?.addEventListener('click', () => { store.del('sff1.jornal'); edToast('Silly Season restaurado!'); route(); });
   }
+  // Editor de Piloto: Avatar & Capacete (upload + preview ao vivo)
+  const avFile = $('#edAvatarFile');
+  if (avFile) {
+    avFile.addEventListener('change', () => {
+      const f = avFile.files?.[0]; if (!f) return;
+      readImgDataUrl(f, url => {
+        $('#edAvatarVal').value = url;
+        $('#edAvatarPrev').innerHTML = `<span class="badge badge-photo"><img src="${url}"></span>`;
+      });
+    });
+    $('#edAvatarClear')?.addEventListener('click', () => { $('#edAvatarVal').value = ''; $('#edAvatarPrev').innerHTML = '<span class="muted small">Padrão (iniciais)</span>'; });
+    const hImgFile = $('#edHelmetImgFile');
+    hImgFile?.addEventListener('change', () => {
+      const f = hImgFile.files?.[0]; if (!f) return;
+      readImgDataUrl(f, url => {
+        $('#edHelmetImgVal').value = url;
+        $('#edHelmetPrev').innerHTML = helmetSVG({img: url}, 74);
+      });
+    });
+    const updHelmet = () => {
+      const fm = $('#edForm'); if (!fm) return;
+      const fd = new FormData(fm);
+      $('#edHelmetImgVal').value = '';
+      $('#edHelmetPrev').innerHTML = helmetSVG({
+        base: fd.get('h_base'), stripe: fd.get('h_stripe'), visor: fd.get('h_visor'), style: fd.get('h_style'), num: fd.get('h_num')
+      }, 74);
+    };
+    $('#edHelmetImgClear')?.addEventListener('click', updHelmet);
+    $$('#edForm [name^="h_"]').forEach(el => { if (el.name !== 'h_img') el.addEventListener('input', updHelmet); });
+  }
+  // Editor de Construtor: Logo upload
+  const lgFile = $('#edLogoFile');
+  if (lgFile) {
+    lgFile.addEventListener('change', () => {
+      const f = lgFile.files?.[0]; if (!f) return;
+      readImgDataUrl(f, url => {
+        $('#edLogoVal').value = url;
+        $('#edLogoPrev').innerHTML = `<span class="badge badge-photo" style="border-radius:8px"><img src="${url}"></span>`;
+      });
+    });
+    $('#edLogoClear')?.addEventListener('click', () => { $('#edLogoVal').value = ''; $('#edLogoPrev').innerHTML = '<span class="muted small">Padrão (sigla)</span>'; });
+  }
+  // Central da Temporada 2025 bindings
+  const s25RF = $('#s25RaceForm');
+  if (s25RF) {
+    s25RF.addEventListener('submit', e => {
+      e.preventDefault();
+      const fd = new FormData(s25RF);
+      const et = Number(s25RF.dataset.etapa);
+      const S = getS25();
+      const r = S.races.find(x => x.etapa === et);
+      if (r) {
+        r.gp = String(fd.get('gp') || r.gp).trim();
+        r.data = String(fd.get('data') || '').trim();
+        r.pole = String(fd.get('pole') || '');
+        r.fl = String(fd.get('fl') || '');
+        r.top10 = [0,1,2,3,4,5,6,7,8,9].map(i => String(fd.get('p' + i) || ''));
+        r.sprint = [0,1,2,3,4,5,6,7].map(i => String(fd.get('sp' + i) || '')).filter(Boolean);
+        r.dnfs = fd.getAll('dnf').map(String);
+        r.notas = String(fd.get('notas') || '').trim();
+        r.done = fd.get('done') === 'on' || r.top10.some(Boolean);
+        store.set('sff1.season2025', S);
+        edToast(`Etapa ${et} (${r.gp}) salva!`);
+        location.hash = '#/temporada-2025/corridas';
+        route();
+      }
+    });
+    $('#s25DelRace')?.addEventListener('click', () => {
+      const et = Number($('#s25DelRace').dataset.etapa);
+      const S = getS25();
+      S.races = S.races.filter(x => x.etapa !== et).map((x, i) => ({...x, etapa: i + 1}));
+      store.set('sff1.season2025', S);
+      edToast('GP removido do calendário 2025.');
+      location.hash = '#/temporada-2025/corridas';
+      route();
+    });
+  }
+  $('#s25AddRace')?.addEventListener('click', () => {
+    const S = getS25();
+    const n = S.races.length + 1;
+    S.races.push({etapa: n, gp: `GP Etapa ${n}`, data: '', done: false, top10: [], pole: '', fl: '', dnfs: [], sprint: [], notas: ''});
+    store.set('sff1.season2025', S);
+    location.hash = `#/temporada-2025/corridas/${n}`;
+    route();
+  });
+  $('#s25CfgForm')?.addEventListener('submit', e => {
+    e.preventDefault();
+    const S = getS25();
+    S.flBonus = new FormData(e.target).get('flBonus') === 'on';
+    store.set('sff1.season2025', S);
+    edToast('Configuração da temporada 2025 salva!');
+    route();
+  });
+  $('#s25AddDrvForm')?.addEventListener('submit', e => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const S = getS25();
+    const nome = String(fd.get('nome') || '').trim();
+    S.drivers.push({id: slugify(nome) + '_' + Date.now().toString(36).slice(-3), nome, nac: String(fd.get('nac') || '').trim().toUpperCase(), team: String(fd.get('team') || S.teams[0].id)});
+    store.set('sff1.season2025', S);
+    edToast('Piloto adicionado ao grid 2025!');
+    route();
+  });
+  $$('.s25-del-drv').forEach(btn => btn.addEventListener('click', () => {
+    const S = getS25();
+    S.drivers.splice(Number(btn.dataset.idx), 1);
+    store.set('sff1.season2025', S);
+    edToast('Piloto removido do grid 2025.');
+    route();
+  }));
+  $('#s25Export')?.addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify(getS25(), null, 2)], {type:'application/json'});
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'temporada_2025.json'; a.click();
+  });
+  $('#s25Import')?.addEventListener('change', e => {
+    const f = e.target.files?.[0]; if (!f) return;
+    const fr = new FileReader();
+    fr.onload = () => { try { const obj = JSON.parse(fr.result); if (obj.races && obj.drivers) { store.set('sff1.season2025', obj); edToast('Temporada 2025 importada!'); route(); } } catch (err) { edToast('JSON inválido', true); } };
+    fr.readAsText(f);
+  });
+  $('#s25Reset')?.addEventListener('click', () => { store.del('sff1.season2025'); edToast('Temporada 2025 restaurada!'); route(); });
   const sel = $('#natCountrySel');
   if (sel) sel.addEventListener('change', () => {
     location.hash = sel.value ? `#/paises-temporada/pais/${encodeURIComponent(sel.value)}` : '#/paises-temporada';
