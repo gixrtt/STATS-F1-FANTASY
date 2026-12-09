@@ -31,6 +31,23 @@ const X = {}; // índices
 /* ---------------- ÍNDICES ---------------- */
 function index(data) {
   H = data;
+  // Garante fichas completas e status ativo (verde) para os 4 pilotos do grid 2025
+  const ENSURE_2025_P = [
+    {id:'vincel', n:'Hugh', s:'VINCEL', nac:'GBR', iso:'gb', ativo:true, eqAtual:'ALPINE', equipes:'ALPINE (2025)', gp:0, v:0, p:0, pod:0, helmet:{base:'#0090FF', stripe:'#FF4D94', visor:'#111827', style:'classic', num:''}, suit:{main:'#0090FF', sec:'#111827', accent:'#FF4D94', gloves:'#111827', boots:'#111827', style:'classic'}},
+    {id:'hyan-smith', n:'Hyan', s:'SMITH', nac:'NZL', iso:'nz', ativo:true, eqAtual:'ALPINE', equipes:'ALPINE (2025)', gp:0, v:0, p:0, pod:0, helmet:{base:'#0090FF', stripe:'#FFFFFF', visor:'#111827', style:'diagonal', num:''}, suit:{main:'#0090FF', sec:'#111827', accent:'#FFFFFF', gloves:'#111827', boots:'#111827', style:'classic'}},
+    {id:'figguler', n:'Bennoit', s:'FIGGULER', nac:'FRA', iso:'fr', ativo:true, eqAtual:'SAUBER', equipes:'SAUBER (2025)', gp:0, v:0, p:0, pod:0, helmet:{base:'#D62828', stripe:'#FFFFFF', visor:'#111827', style:'top', num:''}, suit:{main:'#D62828', sec:'#111827', accent:'#FFFFFF', gloves:'#111827', boots:'#111827', style:'chest'}},
+    {id:'sampieri', n:'Fillipo', s:'SAMPIERI', nac:'ITA', iso:'it', ativo:true, eqAtual:'SAUBER', equipes:'SAUBER (2025)', gp:0, v:0, p:0, pod:0, helmet:{base:'#D62828', stripe:'#16A34A', visor:'#111827', style:'classic', num:''}, suit:{main:'#D62828', sec:'#111827', accent:'#FFFFFF', gloves:'#D62828', boots:'#111827', style:'chest'}}
+  ];
+  for (const ep of ENSURE_2025_P) {
+    const found = H.P.find(p => p.id === ep.id || (norm(p.s || '') === norm(ep.s) && norm(p.n || '').startsWith(norm(ep.n)[0])));
+    if (!found) {
+      H.P.push({...ep});
+    } else {
+      found.ativo = true;
+      if (!found.eqAtual) found.eqAtual = ep.eqAtual;
+      if (!found.iso) found.iso = ep.iso;
+    }
+  }
   X.P = Object.fromEntries(H.P.map(p => [p.id, p]));
   // Pilotos ativos no grid atual da F1 (2025 — exclui explicitamente Leonor Smith; inclui H. Smith da Alpine)
   X.activeP = new Set();
@@ -452,7 +469,7 @@ const GRID_2025_CONSTRUCTORS = new Set([
   'ferrari','aston martin','haas','toyota','red bull','sauber','alpine',
   'alphatauri','alpha tauri','williams','mclaren'
 ]);
-const isActiveF1 = p => Boolean(p && (p.camp === 'ativo' || p.ativo || (X.activeP && X.activeP.has(p.id))));
+const isActiveF1 = p => Boolean(p && !(norm(p.n || '').trim() === 'leonor' && norm(p.s || '').trim() === 'smith') && (p.camp === 'ativo' || p.ativo || (X.activeP && X.activeP.has(p.id))));
 const isActiveCons = c => Boolean(c && (c.camp === 'ativo' || c.ativo || (X.activeC && X.activeC.has(c.id))));
 const champCls = x => x?.camp === 'ativo' ? 'ch-a' : x?.camp === 'ex' ? 'ch-x' : (x && (X.activeP?.has(x.id) || X.activeC?.has(x.id)) ? 'act-cur' : '');
 const pRaw = p => p ? `${(p.s || '').toUpperCase()}${p.n ? ' ' + p.n : ''}`.trim() : '—';
@@ -470,6 +487,61 @@ const gCell = id => { const g = X.G[id]; return g ? `${flg(g.iso, '', g.nome)} $
 const posCls = p => p === 1 ? 'hl1' : p === 2 ? 'hl2' : p === 3 ? 'hl3' : '';
 const initials = p => ((p.n || '')[0] || '') + (p.s || '')[0];
 const NAT_COLORS = {ITA: '#C8102E', GBR: '#012169', ALE: '#222', FRA: '#0055A4', AUT: '#C8102E', AUS: '#00843D', BRA: '#009739', ARG: '#5DA9E9', JAP: '#BC002D', FIN: '#003580', LUX: '#00A1DE', CHL: '#D52B1E', ESP: '#C60B1E', HOL: '#FF6A13', SUE: '#006AA7', EUA: '#3C3B6E', CAN: '#D80621', SUI: '#D52B1E', BEL: '#C8A200', MON: '#CE1126'};
+function driverBodySVG(helmet, suit, height = 172) {
+  const h = helmet || {base:'#176AC7', stripe:'#FFFFFF', visor:'#111827', style:'classic', num:''};
+  const s = suit || {main:'#176AC7', sec:'#1E293B', accent:'#FFFFFF', gloves:'#111827', boots:'#111827', style:'classic'};
+  const main = s.main || '#176AC7', sec = s.sec || '#1E293B', acc = s.accent || '#FFFFFF', glv = s.gloves || '#111827', bts = s.boots || '#111827', st = s.style || 'classic';
+  const hb = h.base || main, hs = h.stripe || acc, hv = h.visor || '#111827', hst = h.style || 'classic';
+
+  let hDeco = '';
+  if (hst === 'classic') hDeco = `<path d="M36 22 Q50 18 64 22 L64 27 Q50 23 36 27 Z" fill="${hs}"/>`;
+  else if (hst === 'diagonal') hDeco = `<path d="M35 30 L58 10 L64 14 L41 34 Z" fill="${hs}"/>`;
+  else if (hst === 'top') hDeco = `<path d="M40 10 Q50 6 60 10 L58 16 Q50 13 42 16 Z" fill="${hs}"/>`;
+  else if (hst === 'star') hDeco = `<polygon points="50,11 52,16 57,16 53,19 54,24 50,21 46,24 47,19 43,16 48,16" fill="${hs}"/>`;
+  else if (hst === 'check') hDeco = `<rect x="42" y="12" width="5" height="5" fill="${hs}"/><rect x="52" y="12" width="5" height="5" fill="${hs}"/><rect x="47" y="17" width="5" height="5" fill="${hs}"/>`;
+
+  let sDeco = '';
+  if (st === 'classic') sDeco = `<rect x="33" y="48" width="5" height="44" fill="${acc}"/><rect x="62" y="48" width="5" height="44" fill="${acc}"/><rect x="38" y="88" width="24" height="5" fill="${sec}"/>`;
+  else if (st === 'chest') sDeco = `<rect x="30" y="56" width="40" height="12" fill="${acc}"/><rect x="30" y="68" width="40" height="4" fill="${sec}"/>`;
+  else if (st === 'chevron') sDeco = `<polygon points="30,52 50,70 70,52 70,62 50,80 30,62" fill="${acc}"/>`;
+  else if (st === 'split') sDeco = `<rect x="50" y="46" width="20" height="48" fill="${sec}"/><rect x="48" y="46" width="4" height="48" fill="${acc}"/>`;
+
+  const w = Math.round(height * 0.56);
+  return `<svg class="drv-body-svg" viewBox="0 0 100 180" width="${w}" height="${height}" aria-label="Piloto personalizado">
+    <!-- Pescoço / Balaclava -->
+    <rect x="43" y="37" width="14" height="11" rx="3" fill="#1f2937"/>
+    <!-- Ombros e Braços (Macacão) -->
+    <path d="M29 48 C21 50 16 58 15 74 L13 96 L23 97 L27 72 L31 66 Z" fill="${sec}" stroke="#111827" stroke-width="1.6"/>
+    <path d="M71 48 C79 50 84 58 85 74 L87 96 L77 97 L73 72 L69 66 Z" fill="${sec}" stroke="#111827" stroke-width="1.6"/>
+    <!-- Tronco (Macacão) -->
+    <path d="M30 47 Q50 43 70 47 L68 96 L32 96 Z" fill="${main}" stroke="#111827" stroke-width="1.8"/>
+    ${sDeco}
+    <!-- Zíper central e Cinto -->
+    <line x1="50" y1="47" x2="50" y2="95" stroke="rgba(0,0,0,.35)" stroke-width="1.2"/>
+    <rect x="32" y="88" width="36" height="6" rx="2" fill="${sec}" stroke="#111827" stroke-width="1.2"/>
+    <rect x="45" y="88" width="10" height="6" rx="1" fill="${acc}"/>
+    <!-- Luvas -->
+    <path d="M13 95 L23 96 L24 108 C24 112 19 114 15 112 C12 110 12 104 13 95 Z" fill="${glv}" stroke="#111827" stroke-width="1.5"/>
+    <path d="M87 95 L77 96 L76 108 C76 112 81 114 85 112 C88 110 88 104 87 95 Z" fill="${glv}" stroke="#111827" stroke-width="1.5"/>
+    <!-- Pernas (Macacão) -->
+    <path d="M32 95 L49 95 L47 152 L31 152 Z" fill="${main}" stroke="#111827" stroke-width="1.8"/>
+    <path d="M51 95 L68 95 L69 152 L53 152 Z" fill="${main}" stroke="#111827" stroke-width="1.8"/>
+    <rect x="32" y="100" width="4" height="50" fill="${sec}" opacity=".85"/>
+    <rect x="64" y="100" width="4" height="50" fill="${sec}" opacity=".85"/>
+    <!-- Botas de corrida -->
+    <path d="M30 151 L47 151 L48 167 C48 171 42 173 32 173 L24 173 C21 173 21 168 25 165 L30 160 Z" fill="${bts}" stroke="#111827" stroke-width="1.6"/>
+    <path d="M53 151 L70 151 L70 160 L75 165 C79 168 79 173 76 173 L68 173 C58 173 52 171 52 167 Z" fill="${bts}" stroke="#111827" stroke-width="1.6"/>
+    <line x1="25" y1="170" x2="47" y2="170" stroke="${acc}" stroke-width="1.6"/>
+    <line x1="53" y1="170" x2="75" y2="170" stroke="${acc}" stroke-width="1.6"/>
+    <!-- Capacete -->
+    <path d="M34 26 C34 11 41 6 50 6 C59 6 66 11 66 26 C66 36 60 40 50 40 C40 40 34 36 34 26 Z" fill="${hb}" stroke="#111827" stroke-width="1.8"/>
+    ${hDeco}
+    <path d="M38 22 Q50 19 62 22 C63 26 62 30 60 32 Q50 30 40 32 C38 30 37 26 38 22 Z" fill="${hv}" stroke="#e5e7eb" stroke-width="1.2"/>
+    <path d="M41 24 Q50 22 59 24" stroke="rgba(255,255,255,.45)" stroke-width="1.4" stroke-linecap="round" fill="none"/>
+    ${h.num ? `<text x="50" y="75" text-anchor="middle" font-family="Archivo,sans-serif" font-weight="800" font-size="11" fill="${acc}" stroke="#000" stroke-width="0.4">${esc(h.num)}</text>` : ''}
+  </svg>`;
+}
+
 function helmetSVG(h, size = 68) {
   if (!h) return '';
   if (h.img) return `<img class="helmet-img" src="${h.img}" alt="Capacete" width="${size}" height="${size}">`;
@@ -1095,7 +1167,7 @@ function pagePiloto(id) {
       <div class="field"><div>Status</div><div>${status}</div></div>
       ${p.eqAtual ? `<div class="field"><div>Equipe atual</div><div><b>${esc(p.eqAtual.toUpperCase())}</b></div></div>` : ''}
       ${p.equipes ? `<div class="field"><div>Equipes</div><div>${esc(p.equipes)}</div></div>` : ''}
-      ${p.helmet ? `<div class="field"><div>Capacete</div><div>${helmetSVG(p.helmet, 64)}</div></div>` : ''}
+      ${(p.helmet || p.suit) ? `<div class="field"><div>Equipamento</div><div class="drv-equip-box">${driverBodySVG(p.helmet, p.suit, 138)}${p.helmet ? helmetSVG(p.helmet, 64) : ''}</div></div>` : ''}
       <div class="field"><div>Títulos</div><div>${p.tit ? `${p.tit.length} (${p.tit.map(yLink).join(', ')})` : '—'}</div></div>
       <div class="field"><div>Vice-campeonatos</div><div>${p.vice ? `${p.vice.length} (${yrs(p.vice)})` : '—'}</div></div>
       <div class="field"><div>Grandes Prêmios</div><div>${p.gp ? `${fmt(p.gp)} · ${rk('gp')}` : '—'}</div></div>
@@ -1891,7 +1963,7 @@ function edPilotosHTML() {
   return `<div class="ed-split">
     <aside class="ed-list">
       <div class="ed-list-top">
-        <input id="edSearch" type="search" value="${esc(ED.q)}" aria-label="Filtrar piloto" placeholder="Filtrar piloto…">
+        <input id="edSearch" type="search" value="${esc(ED.q)}" placeholder="Filtrar piloto…">
         <button type="button" id="edAddPiloto" class="btn-small">+ Novo</button>
       </div>
       <div class="ed-items">${list.map(p => `<button type="button" class="ed-item ${cur?.id === p.id ? 'on' : ''}" data-ed-sel="${esc(p.id)}"><span>${flg(p.iso, p.nac)}${pName(p)}</span><small>${p.v || 0}V · ${p.pod || 0}Pód</small></button>`).join('')}</div>
@@ -1928,6 +2000,10 @@ function edPilotosHTML() {
             </div>
           </div>
           <div class="ed-vis-box">
+            <div class="small muted">Piloto (Macacão, Luvas & Botas)</div>
+            <div id="edBodyPrev" style="margin:4px 0">${driverBodySVG(cur.helmet || {base: NAT_COLORS[cur.nac] || '#176AC7', stripe:'#FFFFFF', visor:'#111827', style:'classic', num:''}, cur.suit || {main: NAT_COLORS[cur.nac] || '#176AC7', sec:'#1E293B', accent:'#FFFFFF', gloves:'#111827', boots:'#111827', style:'classic'}, 156)}</div>
+          </div>
+          <div class="ed-vis-box">
             <div class="small muted">Capacete</div>
             <div id="edHelmetPrev" style="margin:6px 0">${helmetSVG(cur.helmet || {base: NAT_COLORS[cur.nac] || '#176AC7', stripe:'#FFFFFF', visor:'#111827', style:'classic', num:''}, 74)}</div>
             <input type="hidden" name="h_img" id="edHelmetImgVal" value="${esc(cur.helmet?.img || '')}">
@@ -1939,16 +2015,27 @@ function edPilotosHTML() {
         </div>
         <div class="ed-grid" style="margin-top:8px">
           <label>Cor base capacete<input type="color" name="h_base" value="${esc(cur.helmet?.base || NAT_COLORS[cur.nac] || '#176AC7')}"></label>
-          <label>Cor faixa<input type="color" name="h_stripe" value="${esc(cur.helmet?.stripe || '#ffffff')}"></label>
+          <label>Cor faixa capacete<input type="color" name="h_stripe" value="${esc(cur.helmet?.stripe || '#ffffff')}"></label>
           <label>Cor viseira<input type="color" name="h_visor" value="${esc(cur.helmet?.visor || '#111827')}"></label>
-          <label>Desenho<select name="h_style">
+          <label>Desenho capacete<select name="h_style">
             <option value="classic" ${(cur.helmet?.style||'classic')==='classic'?'selected':''}>Faixa Clássica</option>
             <option value="diagonal" ${cur.helmet?.style==='diagonal'?'selected':''}>Diagonal</option>
             <option value="top" ${cur.helmet?.style==='top'?'selected':''}>Topo</option>
             <option value="star" ${cur.helmet?.style==='star'?'selected':''}>Estrela</option>
             <option value="check" ${cur.helmet?.style==='check'?'selected':''}>Xadrez</option>
           </select></label>
-          <label>Número no capacete<input name="h_num" value="${esc(cur.helmet?.num || '')}" maxlength="3" placeholder="Ex: 1"></label>
+          <label>Número<input name="h_num" value="${esc(cur.helmet?.num || '')}" maxlength="3" placeholder="Ex: 1"></label>
+          <label>Macacão (principal)<input type="color" name="s_main" value="${esc(cur.suit?.main || NAT_COLORS[cur.nac] || '#176AC7')}"></label>
+          <label>Macacão (mangas/cinto)<input type="color" name="s_sec" value="${esc(cur.suit?.sec || '#1e293b')}"></label>
+          <label>Macacão (detalhes)<input type="color" name="s_accent" value="${esc(cur.suit?.accent || '#ffffff')}"></label>
+          <label>Estilo macacão<select name="s_style">
+            <option value="classic" ${(cur.suit?.style||'classic')==='classic'?'selected':''}>Faixas Laterais</option>
+            <option value="chest" ${cur.suit?.style==='chest'?'selected':''}>Faixa Peitoral</option>
+            <option value="chevron" ${cur.suit?.style==='chevron'?'selected':''}>V Esportivo</option>
+            <option value="split" ${cur.suit?.style==='split'?'selected':''}>Bicolor</option>
+          </select></label>
+          <label>Cor das luvas<input type="color" name="s_gloves" value="${esc(cur.suit?.gloves || '#111827')}"></label>
+          <label>Cor das botas<input type="color" name="s_boots" value="${esc(cur.suit?.boots || '#111827')}"></label>
           <label>Equipe atual<input name="eqAtual" value="${esc(cur.eqAtual || '')}" placeholder="Ex: FERRARI"></label>
           <label class="full">Equipes na carreira (separadas por vírgula)<input name="equipes" value="${esc(cur.equipes || '')}" placeholder="Ex: SAUBER (2025), HAAS (2023–2024)"></label>
           <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" name="ativo" ${isActiveF1(cur) ? 'checked' : ''} style="width:auto"> Piloto ativo (grid atual)</label>
@@ -1972,7 +2059,7 @@ function edConstrutoresHTML() {
   return `<div class="ed-split">
     <aside class="ed-list">
       <div class="ed-list-top">
-        <input id="edSearch" type="search" value="${esc(ED.q)}" aria-label="Filtrar construtor" placeholder="Filtrar construtor…">
+        <input id="edSearch" type="search" value="${esc(ED.q)}" placeholder="Filtrar construtor…">
         <button type="button" id="edAddConstrutor" class="btn-small">+ Novo</button>
       </div>
       <div class="ed-items">${list.map(c => `<button type="button" class="ed-item ${cur?.id === c.id ? 'on' : ''}" data-ed-sel="${esc(c.id)}"><span>${flg(c.iso, c.nac)}${esc(c.nome)}</span><small>${c.v || 0}V · ${c.p || 0}P</small></button>`).join('')}</div>
@@ -2032,7 +2119,7 @@ function edTemporadasHTML() {
   return `<div class="ed-split">
     <aside class="ed-list">
       <div class="ed-list-top">
-       <input id="edNewYear" type="number" min="1950" max="2100" aria-label="Novo ano" placeholder="Novo ano (ex. 2025)" style="width:130px">
+        <input id="edNewYear" type="number" min="1950" max="2100" placeholder="Novo ano (ex. 2025)" style="width:130px">
         <button type="button" id="edAddSeason" class="btn-small">+ Ano</button>
       </div>
       <div class="ed-items">${list.map(x => `<button type="button" class="ed-item ${curY === x.ano ? 'on' : ''}" data-ed-sel="${x.ano}"><span><b>${x.ano}</b></span><small>${H.Z?.[x.ano]?.r?.length || 0} GP a GP</small></button>`).join('')}</div>
@@ -2097,7 +2184,7 @@ function edGPsHTML() {
   return `<div class="ed-split">
     <aside class="ed-list">
       <div class="ed-list-top">
-        <input id="edSearch" type="search" value="${esc(ED.q)}" aria-label="Filtrar GP" placeholder="Filtrar GP…">
+        <input id="edSearch" type="search" value="${esc(ED.q)}" placeholder="Filtrar GP…">
         <button type="button" id="edAddGP" class="btn-small">+ Novo</button>
       </div>
       <div class="ed-items">${list.map(g => `<button type="button" class="ed-item ${cur?.id === g.id ? 'on' : ''}" data-ed-sel="${esc(g.id)}"><span>${flg(g.iso, '', g.nome)}${esc(gName(g))}</span><small>${g.n} ed.</small></button>`).join('')}</div>
@@ -2167,10 +2254,10 @@ function edRecordesHTML() {
       ${cats.map(([title, items], ci) => `<div class="ed-reccat">
         <div class="ed-reccat-hd"><b>${esc(title)}</b></div>
         ${items.map((it, ii) => `<div class="ed-recrow" data-gi="${gi}" data-ci="${ci}" data-ii="${ii}">
-          <input data-f="v" value="${esc(it.v || '')}" aria-label="Valor" placeholder="Valor" style="width:90px">
-<input data-f="r" value="${esc(it.r || '')}" aria-label="ID detentor" placeholder="ID detentor" style="width:165px">
-<input data-f="r2" value="${esc(it.r2 || '')}" aria-label="Sobre (opcional)" placeholder="Sobre (opcional)" style="width:140px">
-<input data-f="x" value="${esc(it.x || '')}" aria-label="Detalhe / ano" placeholder="Detalhe / ano" style="flex:1;min-width:120px">
+          <input data-f="v" value="${esc(it.v || '')}" placeholder="Valor" style="width:90px">
+          <input data-f="r" value="${esc(it.r || '')}" placeholder="ID detentor" style="width:165px">
+          <input data-f="r2" value="${esc(it.r2 || '')}" placeholder="Sobre (opcional)" style="width:140px">
+          <input data-f="x" value="${esc(it.x || '')}" placeholder="Detalhe / ano" style="flex:1;min-width:120px">
         </div>`).join('')}
       </div>`).join('')}
     </fieldset>`).join('')}
@@ -2280,6 +2367,14 @@ function saveEditorForm(form) {
       style: String(fd.get('h_style') || 'classic'),
       num: String(fd.get('h_num') || '').trim(),
       img: String(fd.get('h_img') || '')
+    };
+    p.suit = {
+      main: String(fd.get('s_main') || '#176AC7'),
+      sec: String(fd.get('s_sec') || '#1e293b'),
+      accent: String(fd.get('s_accent') || '#ffffff'),
+      style: String(fd.get('s_style') || 'classic'),
+      gloves: String(fd.get('s_gloves') || '#111827'),
+      boots: String(fd.get('s_boots') || '#111827')
     };
     ED.sel = p.id;
     edPersist('H', `Piloto ${pRaw(p)} salvo!`);
@@ -2965,12 +3060,12 @@ const DEFAULT_JORNAL = {
       {p:'A. Sarran', status:'confirmado', nota:'Titular confirmado para 2025'}
     ], notas:'Dupla confirmada para a campanha de 2025 em Milton Keynes.'},
     {id:'sauber', nome:'SAUBER', cor:'#D62828', nac:'SUI', vagas:[
-      {p:'B. Figguler', status:'confirmado', nota:'Titular confirmado para 2025'},
-      {p:'Filippo Sampieri', status:'confirmado', nota:'Campeão da F2 2024 promovido à F1'}
+      {p:'Bennoit Figguler', status:'confirmado', nota:'Titular confirmado para 2025'},
+      {p:'Fillipo Sampieri', status:'confirmado', nota:'Campeão da F2 2024 promovido à F1'}
     ], notas:'Chegada do campeão da F2 2024, Filippo Sampieri, ao lado de Figguler.'},
     {id:'alpine', nome:'ALPINE', cor:'#0090FF', nac:'FRA', vagas:[
-      {p:'H. Vincel', status:'confirmado', nota:'Titular confirmado para 2025'},
-      {p:'H. Smith', status:'confirmado', nota:'Titular confirmado para 2025'}
+      {p:'Hugh Vincel', status:'confirmado', nota:'Titular confirmado para 2025'},
+      {p:'Hyan Smith', status:'confirmado', nota:'Titular confirmado para 2025'}
     ], notas:'Juventude vinda das categorias de base assumindo o projeto da Alpine.'},
     {id:'alphatauri', nome:'ALPHATAURI', cor:'#4E7C9B', nac:'ITA', vagas:[
       {p:'T. Becinu', status:'confirmado', nota:'Titular confirmado para 2025'},
@@ -3533,14 +3628,14 @@ function pageJornal(teamId = '') {
           <div class="ss-seat-drv">${baseDriver(v.p, '')}</div>
           <p class="small muted" style="margin:4px 0 8px">${esc(v.nota || '')}</p>
           <form class="ss-edit-form" data-tid="${esc(selTeam.id)}" data-vi="${vi}">
-          <input name="p" type="text" value="${esc(v.p)}" aria-label="Piloto" placeholder="Piloto">
+            <input name="p" type="text" value="${esc(v.p)}" placeholder="Piloto">
             <select name="status">
               <option value="confirmado" ${v.status==='confirmado'?'selected':''}>Confirmado</option>
               <option value="provavel" ${v.status==='provavel'?'selected':''}>Indefinido / provável</option>
               <option value="pouco" ${v.status==='pouco'?'selected':''}>Pouco provável</option>
               <option value="improvavel" ${v.status==='improvavel'?'selected':''}>Improvável</option>
             </select>
-            <input name="nota" type="text" value="${esc(v.nota || '')}" aria-label="Nota / rumor" placeholder="Nota / rumor">
+            <input name="nota" type="text" value="${esc(v.nota || '')}" placeholder="Nota / rumor">
             <button type="submit" class="btn-small ed-btn-save">Salvar</button>
           </form>
         </div>`;
@@ -3720,10 +3815,10 @@ const DEFAULT_S25 = {
     {id:'bottas', nome:'V. Bottas', nac:'FIN', team:'toyota'},
     {id:'korilev', nome:'I. Korilev', nac:'UCR', team:'red-bull'},
     {id:'sarran', nome:'A. Sarran', nac:'ARG', team:'red-bull'},
-    {id:'figguler', nome:'B. Figguler', nac:'FRA', team:'sauber'},
-    {id:'sampieri', nome:'Filippo Sampieri', nac:'ITA', team:'sauber'},
-    {id:'vincel', nome:'H. Vincel', nac:'GBR', team:'alpine'},
-    {id:'smith', nome:'H. Smith', nac:'NZL', team:'alpine'},
+    {id:'figguler', nome:'Bennoit Figguler', nac:'FRA', team:'sauber'},
+    {id:'sampieri', nome:'Fillipo Sampieri', nac:'ITA', team:'sauber'},
+    {id:'vincel', nome:'Hugh Vincel', nac:'GBR', team:'alpine'},
+    {id:'hyan-smith', nome:'Hyan Smith', nac:'NZL', team:'alpine'},
     {id:'becinu', nome:'T. Becinu', nac:'ROM', team:'alphatauri'},
     {id:'giardini', nome:'I. Giardini', nac:'ITA', team:'alphatauri'},
     {id:'melaise', nome:'C. Melaise', nac:'AUS', team:'williams'},
@@ -3820,7 +3915,11 @@ function pageTemporada2025(sub = '', param = null) {
   const cur = subs.some(x => x[0] === sub) ? sub : '';
   setChrome('Temporada 2025 · Central do Campeonato', {href:'#/temporada/2024', text:'2024'}, {href:'#/jornal', text:'Jornal'}, 'temporadas');
 
-  const drvLabel = d => baseDriver(d.nome, d.nac);
+  const drvLabel = d => {
+    const f1 = matchF1Driver(d.nome, d.nac);
+    if (f1) return `${flg(f1.iso || baseIso(d.nac), f1.nac || d.nac)} <a href="#/piloto/${f1.id}" class="${champCls(f1)}">${pName(f1)}</a>`;
+    return `${baseFlg(d.nac)} <span>${esc(formatBaseName(d.nome))}</span>`;
+  };
   const teamBadge = tid => {
     const t = C.tMap.get(tid);
     return t ? `<span class="s25-tbar" style="--tc:${esc(t.cor)}">${esc(t.nome.toUpperCase())}</span>` : '—';
@@ -3883,6 +3982,30 @@ function pageTemporada2025(sub = '', param = null) {
           <label>Volta Mais Rápida ${S.flBonus ? '(+1 pt Top 10)' : ''}<select name="fl">${drvOpts(editR.fl)}</select></label>
           <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" name="done" ${editR.done ? 'checked' : ''} style="width:auto"> Corrida concluída (contar pontos)</label>
         </div>
+        ${(editR.grid && editR.grid.some(Boolean)) ? `
+        <h5 style="margin:10px 0 6px">Visualização do <b>Grid de Largada</b></h5>
+        <div class="s25-startgrid">${editR.grid.map((did, gi) => {
+          const dr = did && C.dMap.get(did);
+          const tm = dr && C.tMap.get(dr.team);
+          const finIdx = (editR.top10 || []).indexOf(did);
+          const delta = (editR.done && did && finIdx >= 0) ? (gi - finIdx) : null;
+          const dBadge = delta == null ? '' : delta > 0 ? `<span class="up small">+${delta}</span>` : delta < 0 ? `<span class="down small">${delta}</span>` : `<span class="muted small">=</span>`;
+          return `<div class="s25-slot ${gi % 2 === 1 ? 'odd' : ''}" style="--tc:${esc(tm?.cor || '#3593DA')}">
+            <span class="s25-pos">P${gi + 1}</span>
+            <span class="s25-who">${dr ? drvLabel(dr) : '<span class="muted">—</span>'}</span>
+            <span class="s25-meta">${tm ? `<small class="muted">${esc(tm.nome)}</small>` : ''} ${dBadge}</span>
+          </div>`;
+        }).join('')}</div>` : ''}
+        <details style="margin-top:8px" ${(!editR.done || (editR.grid && editR.grid.some(Boolean))) ? 'open' : ''}>
+          <summary class="small" style="cursor:pointer;font-weight:700;color:var(--link)">🏁 Personalizar Grid de Largada (P1 a P20)</summary>
+          <div style="display:flex;gap:6px;margin:6px 0;flex-wrap:wrap">
+            <button type="button" id="s25FillGrid" class="btn-small ghost">Preencher com grid padrão (20 pilotos)</button>
+            <button type="button" id="s25ClearGrid" class="btn-small ghost">Limpar grid</button>
+          </div>
+          <div class="ed-grid">
+            ${Array.from({length: 20}, (_, gi) => `<label>Grid P${gi + 1}${gi === 0 ? ' (Pole)' : ''}<select name="g${gi}">${drvOpts(editR.grid?.[gi] || (gi === 0 ? editR.pole : ''))}</select></label>`).join('')}
+          </div>
+        </details>
         <h5 style="margin:10px 0 6px">Classificação da Corrida (Top 10)</h5>
         <div class="ed-grid">
           ${[0,1,2,3,4,5,6,7,8,9].map(idx => `<label>${idx + 1}º lugar (${S.ptsScale[idx] || 0} pts)<select name="p${idx}">${drvOpts(editR.top10?.[idx] || '')}</select></label>`).join('')}
@@ -4286,13 +4409,14 @@ function bindPage() {
     const updHelmet = () => {
       const fm = $('#edForm'); if (!fm) return;
       const fd = new FormData(fm);
+      const hObj = {base: fd.get('h_base'), stripe: fd.get('h_stripe'), visor: fd.get('h_visor'), style: fd.get('h_style'), num: fd.get('h_num')};
+      const sObj = {main: fd.get('s_main'), sec: fd.get('s_sec'), accent: fd.get('s_accent'), style: fd.get('s_style'), gloves: fd.get('s_gloves'), boots: fd.get('s_boots')};
       $('#edHelmetImgVal').value = '';
-      $('#edHelmetPrev').innerHTML = helmetSVG({
-        base: fd.get('h_base'), stripe: fd.get('h_stripe'), visor: fd.get('h_visor'), style: fd.get('h_style'), num: fd.get('h_num')
-      }, 74);
+      $('#edHelmetPrev').innerHTML = helmetSVG(hObj, 74);
+      const bp = $('#edBodyPrev'); if (bp) bp.innerHTML = driverBodySVG(hObj, sObj, 156);
     };
     $('#edHelmetImgClear')?.addEventListener('click', updHelmet);
-    $$('#edForm [name^="h_"]').forEach(el => { if (el.name !== 'h_img') el.addEventListener('input', updHelmet); });
+    $$('#edForm [name^="h_"], #edForm [name^="s_"]').forEach(el => { if (el.name !== 'h_img') el.addEventListener('input', updHelmet); });
   }
   // Editor de Construtor: Logo upload
   const lgFile = $('#edLogoFile');
@@ -4318,7 +4442,9 @@ function bindPage() {
       if (r) {
         r.gp = String(fd.get('gp') || r.gp).trim();
         r.data = String(fd.get('data') || '').trim();
-        r.pole = String(fd.get('pole') || '');
+        r.grid = Array.from({length: 20}, (_, i) => String(fd.get('g' + i) || ''));
+        r.pole = String(fd.get('pole') || '') || r.grid[0] || '';
+        if (r.pole && !r.grid[0]) r.grid[0] = r.pole;
         r.fl = String(fd.get('fl') || '');
         r.top10 = [0,1,2,3,4,5,6,7,8,9].map(i => String(fd.get('p' + i) || ''));
         r.sprint = [0,1,2,3,4,5,6,7].map(i => String(fd.get('sp' + i) || '')).filter(Boolean);
@@ -4329,6 +4455,21 @@ function bindPage() {
         edToast(`Etapa ${et} (${r.gp}) salva!`);
         location.hash = '#/temporada-2025/corridas';
         route();
+      }
+    });
+    $('#s25FillGrid')?.addEventListener('click', () => {
+      const S = getS25();
+      S.drivers.slice(0, 20).forEach((d, i) => {
+        const sel = s25RF.querySelector(`[name="g${i}"]`);
+        if (sel) sel.value = d.id;
+      });
+      const pSel = s25RF.querySelector('[name="pole"]');
+      if (pSel && S.drivers[0] && !pSel.value) pSel.value = S.drivers[0].id;
+    });
+    $('#s25ClearGrid')?.addEventListener('click', () => {
+      for (let i = 0; i < 20; i++) {
+        const sel = s25RF.querySelector(`[name="g${i}"]`);
+        if (sel) sel.value = '';
       }
     });
     $('#s25DelRace')?.addEventListener('click', () => {

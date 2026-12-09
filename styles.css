@@ -152,7 +152,7 @@ table.datatable tfoot td{border-top:2px solid var(--blue);padding:3px 5px;font-w
 /* ============ GRÁFICO DE COLUNAS (graphcol) ============ */
 .graph{display:flex;align-items:flex-end;gap:2px;height:120px;padding:4px 0 0;overflow-x:auto;overscroll-behavior-x:contain}
 .graphcol{flex:0 0 34px;display:flex;flex-direction:column;justify-content:flex-end;text-align:center;font-size:10.5px;line-height:1.2;height:100%}
-.graphcol .bar{background:var(--blue);border:1px solid var(--blue-border);min-height:2px}
+.graphcol .bar{background:var(--blue);border:1px solid var(--blue-border);min-height:2px;transition:height .5s ease}
 .graphcol.g1 .bar{background:var(--gold);border-color:#FFE02B}
 .graphcol.g2 .bar{background:var(--silver);border-color:#D6D6D6}
 .graphcol.g3 .bar{background:var(--bronze);border-color:#A48E66}
@@ -275,7 +275,7 @@ select.sel option{color:#111}
 .rocker{display:inline-block;position:relative;font-size:7px;font-weight:700;text-align:center;text-transform:uppercase;color:#888;width:7em;height:4em;overflow:hidden;border-bottom:.5em solid #eee;flex:0 0 auto}
 .rocker::before{content:"";position:absolute;top:.5em;left:0;right:0;bottom:0;background:#999;border:.5em solid #eee;border-bottom:0}
 .rocker input{opacity:0;width:0;height:0;position:absolute}
-.switch-left,.switch-right{cursor:pointer;position:absolute;display:flex;align-items:center;justify-content:center;height:2.5em;width:3em;transition:background-color .2s,color .2s,transform .2s,opacity .2s}
+.switch-left,.switch-right{cursor:pointer;position:absolute;display:flex;align-items:center;justify-content:center;height:2.5em;width:3em;transition:.2s}
 .switch-left{height:2.4em;width:2.75em;left:.85em;bottom:.4em;background:#ddd;transform:rotate(15deg) skewX(15deg)}
 .switch-right{right:.5em;bottom:0;background:#1a2a44;color:#fff}
 input:checked + .switch-left{background:#00d084;color:#fff;bottom:0;left:.5em;height:2.5em;width:3em;transform:none}
@@ -703,3 +703,14 @@ tr.season-live td{background:color-mix(in srgb, var(--pale) 65%, transparent)}
 .mx-3{background:#d97706;color:#fff;font-weight:700}
 .mx-pts{background:color-mix(in srgb, #22c55e 22%, transparent)}
 .mx-dnf{background:color-mix(in srgb, #ef4444 22%, transparent);color:#dc2626;font-weight:600}
+
+/* ==================== CORPO DO PILOTO & GRID DE LARGADA 2025 ==================== */
+.drv-body-svg{display:inline-block;vertical-align:middle;filter:drop-shadow(0 3px 6px rgba(0,0,0,.22))}
+.drv-equip-box{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.s25-startgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;padding:10px;background:var(--pale);border:1px solid var(--soft-rule);border-radius:3px;margin-bottom:8px}
+.s25-slot{display:flex;align-items:center;gap:8px;padding:6px 8px;background:var(--paper);border:1px solid var(--soft-rule);border-left:4px solid var(--tc,#3593DA);border-radius:2px}
+.s25-slot.odd{margin-top:10px}
+.s25-pos{font-family:var(--font-mono);font-weight:800;font-size:11.5px;color:var(--blue);min-width:26px}
+.s25-who{flex:1;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.s25-meta{display:flex;align-items:center;gap:6px;white-space:nowrap}
+@media (max-width:680px){.s25-startgrid{grid-template-columns:1fr}.s25-slot.odd{margin-top:0}}
