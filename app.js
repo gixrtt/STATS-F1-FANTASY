@@ -454,6 +454,442 @@ function buildExtraStats() {
     }
   }
   X.raceTotals = {pWinC, pPolC, pPodC, cWinC, cPolC, cPodC};
+  buildConstructorAndFichaStats();
+}
+
+function buildConstructorAndFichaStats() {
+  const Tmap = Object.fromEntries((H.T || []).map(t => [t.ano, t]));
+  const cDrvMap = {}; // cid -> Map(key -> obj)
+  const ensureDrv = (cid, pid, rawName, rawNac) => {
+    if (!cid || cid.startsWith('raw:')) return null;
+    const p = pid && X.P[pid] ? X.P[pid] : null;
+    const key = p ? 'id:' + p.id : 'nm:' + norm(rawName || pid || '');
+    if (!key || key === 'nm:') return null;
+    const m = (cDrvMap[cid] ??= new Map());
+    let rec = m.get(key);
+    if (!rec) {
+      rec = {
+        id: p ? p.id : null,
+        name: p ? pRaw(p) : (rawName || pid || ''),
+        nac: p ? p.nac : (rawNac || ''),
+        iso: p ? p.iso : (rawNac ? (H.ISO?.[rawNac] || '') : ''),
+        seasons: new Set(),
+        v: 0, p: 0, pod: 0, p2: 0, p3: 0, pts: 0,
+        bestPos: null,
+        titles: new Set()
+      };
+      m.set(key, rec);
+    } else {
+      if (!rec.id && p) { rec.id = p.id; rec.name = pRaw(p); }
+      if (!rec.nac && (p?.nac || rawNac)) { rec.nac = p?.nac || rawNac; rec.iso = p?.iso || H.ISO?.[rec.nac] || ''; }
+    }
+    return rec;
+  };
+
+  // Mapa auxiliar de equipe por ano a partir de D.fichas
+  const fichaTeamByYear = {};
+  if (D?.fichas) {
+    for (const [cid, f] of Object.entries(D.fichas)) {
+      for (const [y, , , L] of f.anos || []) {
+        const fy = (fichaTeamByYear[y] ??= {});
+        for (const [nac, pid, n, dp] of L || []) {
+          if (pid) fy[pid] ??= cid;
+          if (n) fy[norm(n)] ??= cid;
+          const rec = ensureDrv(cid, pid, n, nac);
+          if (rec) {
+            rec.seasons.add(+y);
+            if (dp && (!rec.bestPos || dp < rec.bestPos)) rec.bestPos = +dp;
+            if (pid && Tmap[+y]?.cp === pid) rec.titles.add(+y);
+          }
+        }
+      }
+    }
+  }
+
+  // Percorre todas as temporadas de H.Z para estatísticas por piloto dentro de cada construtor
+  for (const [yStr, z] of Object.entries(H.Z || {})) {
+    const y = +yStr;
+    const drvTeam = {...(fichaTeamByYear[y] || {})};
+    (z.d || []).forEach(([pid, eq, pts], idx) => {
+      const cid = resolveCid(eq, z);
+      if (cid) {
+        drvTeam[pid] = cid;
+        if (X.P[pid]) drvTeam[norm(pRaw(X.P[pid]))] = cid;
+        const rec = ensureDrv(cid, pid, pid, '');
+        if (rec) {
+          rec.seasons.add(y);
+          if (pts != null && !isNaN(Number(pts))) rec.pts += Number(pts);
+          const pos = idx + 1;
+          if (!rec.bestPos || pos < rec.bestPos) rec.bestPos = pos;
+          if (Tmap[y]?.cp === pid) rec.titles.add(y);
+        }
+      }
+    });
+
+    if (z.r && z.r.length) {
+      for (const r of z.r) {
+        // Pódios e vitórias
+        for (let k = 0; k < 3; k++) {
+          const slot = r.pod?.[k];
+          if (!slot || !slot[0]) continue;
+          const pid = slot[0];
+          const eq = slot[1] || drvTeam[pid] || drvTeam[norm(pid)] || (X.P[pid] ? drvTeam[norm(pRaw(X.P[pid]))] : '') || '';
+          const cid = resolveCid(eq, z);
+          const rec = ensureDrv(cid, pid, pid, '');
+          if (rec) {
+            rec.seasons.add(y);
+            rec.pod++;
+            if (k === 0) rec.v++;
+            else if (k === 1) rec.p2++;
+            else rec.p3++;
+          }
+        }
+        // Pole-position
+        if (r.pole && r.pole[0]) {
+          const pid = r.pole[0];
+          const eq = r.pole[1] || drvTeam[pid] || drvTeam[norm(pid)] || (X.P[pid] ? drvTeam[norm(pRaw(X.P[pid]))] : '') || '';
+          const cid = resolveCid(eq, z);
+          const rec = ensureDrv(cid, pid, pid, '');
+          if (rec) {
+            rec.seasons.add(y);
+            rec.p++;
+          }
+        }
+      }
+    } else {
+      // Temporadas sem corrida a corrida: usa folhas z.vit, z.pol, z.pod
+      for (const [pid, n] of z.vit || []) {
+        const cid = resolveCid(drvTeam[pid] || drvTeam[norm(pid)] || '', z);
+        const rec = ensureDrv(cid, pid, pid, '');
+        if (rec && n) { rec.seasons.add(y); rec.v += +n; }
+      }
+      for (const [pid, n] of z.pol || []) {
+        const cid = resolveCid(drvTeam[pid] || drvTeam[norm(pid)] || '', z);
+        const rec = ensureDrv(cid, pid, pid, '');
+        if (rec && n) { rec.seasons.add(y); rec.p += +n; }
+      }
+      for (const [pid, n] of z.pod || []) {
+        const cid = resolveCid(drvTeam[pid] || drvTeam[norm(pid)] || '', z);
+        const rec = ensureDrv(cid, pid, pid, '');
+        if (rec && n) { rec.seasons.add(y); rec.pod += +n; }
+      }
+    }
+  }
+
+  // Inclui pilotos com eqAtual / equipes em H.P e grid/resultados da Central 2025
+  for (const p of H.P || []) {
+    if (p.eqAtual) {
+      const cid = resolveCid(p.eqAtual);
+      const rec = ensureDrv(cid, p.id, pRaw(p), p.nac);
+      if (rec) rec.seasons.add(2025);
+    }
+  }
+  try {
+    if (typeof getS25 === 'function' && typeof calcS25 === 'function') {
+      const s25 = getS25();
+      const c25 = calcS25(s25);
+      for (const d of c25.drivers || []) {
+        const cid = resolveCid(d.team);
+        const f1 = typeof matchF1Driver === 'function' ? matchF1Driver(d.nome, d.nac) : null;
+        const rec = ensureDrv(cid, f1 ? f1.id : null, d.nome, d.nac);
+        if (rec) {
+          rec.seasons.add(2025);
+          if (c25.doneCount > 0) {
+            rec.v += d.v || 0;
+            rec.p += d.p || 0;
+            rec.pod += d.pod || 0;
+            rec.pts += d.pts || 0;
+          }
+        }
+      }
+    }
+  } catch (e) {}
+
+  X.cDrivers = {};
+  for (const [cid, m] of Object.entries(cDrvMap)) {
+    X.cDrivers[cid] = [...m.values()].map(r => ({
+      ...r,
+      seasons: [...r.seasons].sort((a, b) => a - b),
+      titles: [...r.titles].sort((a, b) => a - b)
+    })).sort((a, b) => b.v - a.v || b.pod - a.pod || b.p - a.p || b.pts - a.pts || b.seasons.length - a.seasons.length || a.name.localeCompare(b.name, 'pt'));
+  }
+
+  // Chassis unificados por construtor (D.chassis + D.fichas + D.carros.mod + c.chassis customizados)
+  const cChasMap = {};
+  const addChas = (cid, y, m, t, ch, lin) => {
+    if (!cid || !m) return;
+    const yr = +y || 0;
+    const arr = (cChasMap[cid] ??= []);
+    const key = `${yr}|${norm(m)}`;
+    const exists = arr.find(x => `${x.y}|${norm(x.m)}` === key);
+    if (exists) {
+      if (ch) exists.ch = true;
+      if (!exists.lin && lin) exists.lin = lin;
+      return;
+    }
+    arr.push({y: yr, m: String(m).trim(), t: t || X.C[cid]?.nome || cid.toUpperCase(), c: cid, ch: Boolean(ch || (yr && Tmap[yr]?.cc === cid)), lin: lin || ''});
+  };
+  if (D?.chassis) {
+    for (const L of D.chassis) {
+      for (const [y, m, t, c, ch] of L.m || []) {
+        const cid = c || resolveCid(t);
+        if (cid) addChas(cid, y, m, t, ch, L.lin);
+      }
+    }
+  }
+  if (D?.fichas) {
+    for (const [cid, f] of Object.entries(D.fichas)) {
+      for (const [y, mod] of f.anos || []) {
+        if (mod && mod !== '—') addChas(cid, y, mod, f.nome, Tmap[+y]?.cc === cid, '');
+      }
+    }
+  }
+  if (D?.carros?.mod) {
+    for (const [yStr, rows] of Object.entries(D.carros.mod)) {
+      for (const row of rows || []) {
+        const team = Array.isArray(row) ? row[0] : row?.e || row?.t;
+        const mod = Array.isArray(row) ? row[1] : row?.m;
+        const cid = resolveCid(team);
+        if (cid && mod) addChas(cid, +yStr, mod, team, Tmap[+yStr]?.cc === cid, '');
+      }
+    }
+  }
+  for (const c of H.C || []) {
+    for (const item of c.chassis || []) {
+      if (item && item.m) addChas(c.id, item.y, item.m, c.nome, item.ch, '');
+    }
+  }
+  X.cChassis = {};
+  for (const [cid, arr] of Object.entries(cChasMap)) {
+    X.cChassis[cid] = arr.sort((a, b) => b.y - a.y || a.m.localeCompare(b.m, 'pt'));
+  }
+
+  // Fichas completas de TODAS as equipes (oficiais D.fichas + geradas para todos os construtores)
+  const allIds = new Set([
+    ...(H.C || []).map(c => c.id),
+    ...Object.keys(D?.fichas || {}),
+    ...Object.keys(X.cDrivers || {}),
+    ...Object.keys(X.cChassis || {})
+  ]);
+  X.allFichas = {};
+  for (const cid of allIds) {
+    if (!cid || cid.startsWith('raw:')) continue;
+    const c = X.C[cid] || null;
+    const off = D?.fichas?.[cid] || null;
+    const drvs = X.cDrivers[cid] || [];
+    const chas = X.cChassis[cid] || [];
+    const cSeasons = X.cS[cid] || [];
+
+    // Mapa ano -> linha completa [y, mod, pos, driversList, pts]
+    const yearMap = new Map();
+    if (off) {
+      for (const [y, mod, pos, L] of off.anos || []) {
+        yearMap.set(+y, {y: +y, mod: mod || '—', pos: pos ?? null, pts: null, drivers: (L || []).map(x => [...x])});
+      }
+    }
+    for (const s of cSeasons) {
+      const row = yearMap.get(s.ano) || {y: s.ano, mod: '—', pos: s.pos ?? null, pts: s.pts ?? null, drivers: []};
+      if (row.pos == null && s.pos != null) row.pos = s.pos;
+      if (s.pts != null) row.pts = s.pts;
+      yearMap.set(s.ano, row);
+    }
+    for (const ch of chas) {
+      if (!ch.y) continue;
+      const row = yearMap.get(ch.y) || {y: ch.y, mod: ch.m, pos: null, pts: null, drivers: []};
+      if (!row.mod || row.mod === '—') row.mod = ch.m;
+      yearMap.set(ch.y, row);
+    }
+    // Completa pilotos ano a ano a partir de H.Z[y].d e X.cDrivers
+    for (const [yStr, z] of Object.entries(H.Z || {})) {
+      const y = +yStr;
+      (z.d || []).forEach(([pid, eq], idx) => {
+        if (resolveCid(eq, z) !== cid) return;
+        const row = yearMap.get(y) || {y, mod: '—', pos: null, pts: null, drivers: []};
+        const p = X.P[pid];
+        const has = row.drivers.some(d => (d[1] && d[1] === pid) || (p && norm(d[2] || '') === norm(pRaw(p))));
+        if (!has) row.drivers.push([p?.nac || '', p ? p.id : null, p ? pRaw(p) : pid, idx + 1]);
+        yearMap.set(y, row);
+      });
+    }
+    for (const d of drvs) {
+      for (const y of d.seasons || []) {
+        const row = yearMap.get(y) || {y, mod: '—', pos: null, pts: null, drivers: []};
+        const has = row.drivers.some(x => (x[1] && d.id && x[1] === d.id) || norm(x[2] || '') === norm(d.name));
+        if (!has) row.drivers.push([d.nac || '', d.id || null, d.name, null]);
+        yearMap.set(y, row);
+      }
+    }
+    // Garante chassi do ano quando houver em X.cChassis
+    const chByY = {};
+    for (const ch of chas) if (ch.y && !chByY[ch.y]) chByY[ch.y] = ch.m;
+    const anos = [...yearMap.values()].sort((a, b) => a.y - b.y).map(r => [
+      r.y,
+      (r.mod && r.mod !== '—') ? r.mod : (chByY[r.y] || '—'),
+      r.pos,
+      r.drivers,
+      r.pts
+    ]);
+
+    const yearsAll = anos.map(r => r[0]).filter(Boolean);
+    const est = off?.est || (yearsAll.length ? Math.min(...yearsAll) : (c?.tit?.[0] || null));
+    const ult = yearsAll.length ? Math.max(...yearsAll) : est;
+    const podTotal = Object.values(X.cPodGP?.[cid] || {}).reduce((s, g) => s + (g.n || 0), 0) || drvs.reduce((s, d) => s + (d.pod || 0), 0);
+    const tpCount = anos.filter(r => r[3].some(x => x[1] && Tmap[r[0]]?.cp === x[1])).length;
+    const tcCount = c?.tit?.length ?? off?.tc ?? 0;
+
+    X.allFichas[cid] = {
+      id: cid,
+      nome: off?.nome || c?.nome || cid.toUpperCase(),
+      nac: c?.nac || '',
+      iso: c?.iso || '',
+      cor: c?.cor || '#176AC7',
+      logo: c?.logo || '',
+      official: Boolean(off),
+      ativo: Boolean(c && isActiveCons(c)),
+      est,
+      ult,
+      sede: off?.sede || c?.sede || (c?.nac ? countryName(c.nac) : ''),
+      logos: off?.logos || [],
+      eras: off?.eras || [],
+      tc: tcCount,
+      tp: off ? off.tp : tpCount,
+      tpCalc: tpCount,
+      v: c?.v ?? off?.v ?? drvs.reduce((s, d) => s + (d.v || 0), 0),
+      p: c?.p ?? off?.p ?? drvs.reduce((s, d) => s + (d.p || 0), 0),
+      pod: podTotal,
+      npil: off?.npil || [drvs.length, ult || 2025],
+      anos
+    };
+  }
+}
+
+function buildFullSeasonStandings(y) {
+  const z = H.Z?.[y];
+  if (!z) return {fullD: [], fullC: []};
+  // Estatísticas de vitórias/poles/pódios por piloto e equipe nesta temporada
+  const dStat = {}, cStat = {};
+  const addDS = (pid, k) => { if (!pid) return; const o = (dStat[pid] ??= {v: 0, p: 0, pod: 0}); o[k]++; };
+  const addCS = (cid, k) => { if (!cid) return; const o = (cStat[cid] ??= {v: 0, p: 0, pod: 0}); o[k]++; };
+
+  const drvTeam = {};
+  if (D?.fichas) {
+    for (const [cid, f] of Object.entries(D.fichas)) {
+      const row = (f.anos || []).find(r => +r[0] === +y);
+      if (row) for (const [, pid, n] of row[3] || []) { if (pid) drvTeam[pid] = cid; if (n) drvTeam[norm(n)] = cid; }
+    }
+  }
+  for (const [pid, eq] of z.d || []) { if (eq) drvTeam[pid] = resolveCid(eq, z) || eq; }
+
+  if (z.r && z.r.length) {
+    for (const r of z.r) {
+      for (let k = 0; k < 3; k++) {
+        const slot = r.pod?.[k];
+        if (!slot || !slot[0]) continue;
+        const pid = slot[0];
+        addDS(pid, 'pod'); if (k === 0) addDS(pid, 'v');
+        const cid = resolveCid(slot[1] || drvTeam[pid] || '', z);
+        if (cid) { addCS(cid, 'pod'); if (k === 0) addCS(cid, 'v'); }
+      }
+      if (r.pole && r.pole[0]) {
+        addDS(r.pole[0], 'p');
+        const cid = resolveCid(r.pole[1] || drvTeam[r.pole[0]] || '', z);
+        if (cid) addCS(cid, 'p');
+      }
+    }
+  } else {
+    for (const [pid, n] of z.vit || []) (dStat[pid] ??= {v: 0, p: 0, pod: 0}).v += +n;
+    for (const [pid, n] of z.pol || []) (dStat[pid] ??= {v: 0, p: 0, pod: 0}).p += +n;
+    for (const [pid, n] of z.pod || []) (dStat[pid] ??= {v: 0, p: 0, pod: 0}).pod += +n;
+    for (const [eq, n] of z.veq || []) { const cid = resolveCid(eq, z); if (cid) (cStat[cid] ??= {v: 0, p: 0, pod: 0}).v += +n; }
+    for (const [eq, n] of z.peq || []) { const cid = resolveCid(eq, z); if (cid) (cStat[cid] ??= {v: 0, p: 0, pod: 0}).p += +n; }
+  }
+
+  // Classificação completa de pilotos
+  const dMap = new Map();
+  const dKey = (pid, name) => (pid && X.P[pid]) ? 'id:' + pid : 'nm:' + norm(name || pid || '');
+  (z.d || []).forEach(([pid, eq, pts], idx) => {
+    const k = dKey(pid, pid);
+    const cid = resolveCid(eq, z);
+    const st = dStat[pid] || {v: 0, p: 0, pod: 0};
+    dMap.set(k, {pos: idx + 1, id: pid, name: X.P[pid] ? pRaw(X.P[pid]) : pid, eq: eq || '', cid, pts: pts ?? null, v: st.v, p: st.p, pod: st.pod});
+  });
+  // Mescla pilotos extras das fichas oficiais e de todas as equipes para este ano
+  if (D?.fichas) {
+    for (const [cid, f] of Object.entries(D.fichas)) {
+      const row = (f.anos || []).find(r => +r[0] === +y);
+      if (!row) continue;
+      for (const [, pid, n, dp] of row[3] || []) {
+        const k = dKey(pid, n);
+        if (!k || k === 'nm:') continue;
+        const ex = dMap.get(k);
+        if (ex) {
+          if (!ex.cid) ex.cid = cid;
+          if (!ex.eq) ex.eq = f.nome;
+        } else {
+          const st = (pid && dStat[pid]) || {v: 0, p: 0, pod: 0};
+          dMap.set(k, {pos: dp ? +dp : null, id: pid || null, name: pid && X.P[pid] ? pRaw(X.P[pid]) : (n || ''), eq: f.nome, cid, pts: null, v: st.v, p: st.p, pod: st.pod});
+        }
+      }
+    }
+  }
+  // Mescla pilotos que apareceram em corridas / líderes desta temporada
+  for (const [pid, st] of Object.entries(dStat)) {
+    const k = dKey(pid, pid);
+    if (!dMap.has(k)) {
+      const cid = resolveCid(drvTeam[pid] || '', z);
+      dMap.set(k, {pos: null, id: pid, name: X.P[pid] ? pRaw(X.P[pid]) : pid, eq: cid && X.C[cid] ? X.C[cid].nome : '', cid, pts: null, v: st.v, p: st.p, pod: st.pod});
+    }
+  }
+  const fullD = [...dMap.values()].sort((a, b) => {
+    const pa = a.pos ?? 9999, pb = b.pos ?? 9999;
+    if (pa !== pb) return pa - pb;
+    return (b.pts ?? -1) - (a.pts ?? -1) || b.v - a.v || b.pod - a.pod || b.p - a.p || a.name.localeCompare(b.name, 'pt');
+  });
+
+  // Classificação completa de construtores
+  const cMap = new Map();
+  const cKey = (cid, nome) => cid ? 'id:' + cid : 'nm:' + norm(nome || '');
+  const chasFor = (cid, nome) => {
+    if (cid && X.cChassis?.[cid]) {
+      const hit = X.cChassis[cid].find(x => +x.y === +y);
+      if (hit) return hit.m;
+    }
+    return '';
+  };
+  (z.c || []).forEach(([nome, cidRaw, pts], idx) => {
+    const cid = cidRaw || resolveCid(nome, z);
+    const k = cKey(cid, nome);
+    const st = (cid && cStat[cid]) || {v: 0, p: 0, pod: 0};
+    cMap.set(k, {pos: idx + 1, nome: (cid && X.C[cid] ? X.C[cid].nome : nome) || '', cid, pts: pts ?? null, v: st.v, p: st.p, pod: st.pod, chassi: chasFor(cid, nome)});
+  });
+  if (D?.fichas) {
+    for (const [cid, f] of Object.entries(D.fichas)) {
+      const row = (f.anos || []).find(r => +r[0] === +y);
+      if (!row) continue;
+      const k = cKey(cid, f.nome);
+      const ex = cMap.get(k);
+      if (ex) {
+        if (!ex.chassi && row[1] && row[1] !== '—') ex.chassi = row[1];
+      } else {
+        const st = cStat[cid] || {v: 0, p: 0, pod: 0};
+        cMap.set(k, {pos: row[2] ? +row[2] : null, nome: X.C[cid]?.nome || f.nome, cid, pts: null, v: st.v, p: st.p, pod: st.pod, chassi: (row[1] && row[1] !== '—') ? row[1] : chasFor(cid, f.nome)});
+      }
+    }
+  }
+  for (const d of fullD) {
+    if (!d.cid && !d.eq) continue;
+    const k = cKey(d.cid, d.eq);
+    if (!k || k === 'nm:' || cMap.has(k)) continue;
+    const st = (d.cid && cStat[d.cid]) || {v: 0, p: 0, pod: 0};
+    cMap.set(k, {pos: null, nome: d.cid && X.C[d.cid] ? X.C[d.cid].nome : d.eq, cid: d.cid, pts: null, v: st.v, p: st.p, pod: st.pod, chassi: chasFor(d.cid, d.eq)});
+  }
+  const fullC = [...cMap.values()].sort((a, b) => {
+    const pa = a.pos ?? 9999, pb = b.pos ?? 9999;
+    if (pa !== pb) return pa - pb;
+    return (b.pts ?? -1) - (a.pts ?? -1) || b.v - a.v || b.pod - a.pod || b.p - a.p || a.nome.localeCompare(b.nome, 'pt');
+  });
+
+  return {fullD, fullC};
 }
 
 /* ---------------- HELPERS DE UI ---------------- */
@@ -967,8 +1403,9 @@ function pageTemporada(y) {
     <div class="field"><div>Vice de construtores</div><div>${t.vc ? cCell(t.vc) : '—'}</div></div>
     <div class="field"><div>Motor campeão</div><div>${t.mot ? eCell(t.mot) : '—'}</div></div>
   </fieldset>`;
-  const stD = D.length ? `<div><h5>Classificação de <b>pilotos</b> <span class="muted">(top ${D.length})</span></h5><div class="table-wrap"><table class="datatable"><thead><tr><th class="n">Pos.</th><th>Piloto</th><th>Equipe</th><th class="n">Pts</th></tr></thead><tbody>${D.map(([id, eq, pts], k) => `<tr><td class="n ${posCls(k + 1)}">${k + 1}</td><td>${zP(id)}</td><td class="muted">${esc(eq)}</td><td class="n"><b>${pts ?? '—'}</b></td></tr>`).join('')}</tbody></table></div></div>` : '';
-  const stC = C.length ? `<div><h5>Classificação de <b>construtores</b> <span class="muted">(top ${C.length})</span></h5><div class="table-wrap"><table class="datatable"><thead><tr><th class="n">Pos.</th><th>Construtor</th><th class="n">Pts</th></tr></thead><tbody>${C.map(([nome, cid, pts], k) => `<tr><td class="n ${posCls(k + 1)}">${k + 1}</td><td>${zC(nome, cid)}</td><td class="n"><b>${pts ?? '—'}</b></td></tr>`).join('')}</tbody></table></div></div>` : '<div><p class="muted">Classificação de construtores não disponível no caderno.</p></div>';
+  const {fullD, fullC} = buildFullSeasonStandings(+y);
+  const stD = fullD.length ? `<div><h5>Classificação completa de <b>pilotos</b> <span class="muted">(${fullD.length} piloto${fullD.length > 1 ? 's' : ''})</span></h5><div class="table-wrap"><table class="datatable" data-sortable><thead><tr><th class="n" data-sort="n">Pos.</th><th data-sort="s">Piloto</th><th data-sort="s">Equipe</th><th class="n" data-sort="n" title="Vitórias">V</th><th class="n" data-sort="n" title="Poles">P</th><th class="n" data-sort="n" title="Pódios">Pod</th><th class="n" data-sort="n">Pts</th></tr></thead><tbody>${fullD.map((r, k) => `<tr class="${r.pos === 1 ? 'champrow' : ''}"><td class="n ${r.pos ? posCls(r.pos) : ''}" data-v="${r.pos ?? 999}">${r.pos ?? '—'}</td><td>${r.id && X.P[r.id] ? zP(r.id) : esc(r.name)}</td><td>${r.cid ? zC(r.eq, r.cid) : `<span class="muted">${esc(r.eq || '—')}</span>`}</td><td class="n">${r.v || ''}</td><td class="n">${r.p || ''}</td><td class="n">${r.pod || ''}</td><td class="n" data-v="${r.pts ?? -1}"><b>${r.pts ?? '—'}</b></td></tr>`).join('')}</tbody></table></div></div>` : '';
+  const stC = fullC.length ? `<div><h5>Classificação completa de <b>construtores</b> <span class="muted">(${fullC.length} equipe${fullC.length > 1 ? 's' : ''})</span></h5><div class="table-wrap"><table class="datatable" data-sortable><thead><tr><th class="n" data-sort="n">Pos.</th><th data-sort="s">Construtor</th><th data-sort="s">Chassi</th><th class="n" data-sort="n" title="Vitórias">V</th><th class="n" data-sort="n" title="Poles">P</th><th class="n" data-sort="n" title="Pódios">Pod</th><th class="n" data-sort="n">Pts</th></tr></thead><tbody>${fullC.map((r, k) => `<tr class="${r.pos === 1 ? 'champrow' : ''}"><td class="n ${r.pos ? posCls(r.pos) : ''}" data-v="${r.pos ?? 999}">${r.pos ?? '—'}</td><td>${zC(r.nome, r.cid)}</td><td class="muted small">${esc(r.chassi || '—')}</td><td class="n">${r.v || ''}</td><td class="n">${r.p || ''}</td><td class="n">${r.pod || ''}</td><td class="n" data-v="${r.pts ?? -1}"><b>${r.pts ?? '—'}</b></td></tr>`).join('')}</tbody></table></div></div>` : '<div><p class="muted">Classificação de construtores não disponível no caderno.</p></div>';
   const races = z.r ? `<div class="separator"></div><h5>Corrida a <b>corrida</b> <span class="muted small">(clique em qualquer GP para abrir a ficha da corrida)</span></h5><div class="table-wrap"><table class="datatable"><thead><tr><th class="n">#</th><th>Grande Prêmio</th><th>Vencedor</th><th>2º</th><th>3º</th><th>Pole-position</th></tr></thead><tbody>${z.r.map(r => { const gid = resolveGP(r.gp); const giso = gid ? X.G[gid].iso : ''; return `<tr><td class="n"><a href="#/corrida/${y}/${r.r}"><b>${r.r}</b></a></td><td>${giso ? flg(giso, '', r.gp) : ''}<a href="#/corrida/${y}/${r.r}"><b>${esc(r.gp)}</b></a></td>${[0, 1, 2].map(k => `<td>${r.pod[k] ? `${zP(r.pod[k][0])}${r.pod[k][1] ? ` <span class="muted small">${esc(r.pod[k][1])}</span>` : ''}` : '—'}</td>`).join('')}<td>${r.pole ? `${zP(r.pole[0])} <span class="muted small">${esc(r.pole[1])}</span>` : '<span class="muted">—</span>'}</td></tr>`; }).join('')}</tbody></table></div>` : '';
   const src = z.src === 'corridas' ? 'Líderes recontados a partir dos resultados GP a GP do caderno.' : 'Líderes da folha de estatísticas da temporada (resultados GP a GP não transcritos).';
   const leaders = `<div class="separator"></div><h5>Líderes da <b>temporada</b></h5><p class="subtitle">${src}</p><div class="leaders">${leaderList('Vitórias', z.vit, 'p')}${leaderList('Pole-positions', z.pol, 'p')}${leaderList('Pódios', z.pod, 'p')}${leaderList('Vitórias por equipe', z.veq)}${leaderList('Poles por equipe', z.peq)}${leaderList('Vitórias por nação', z.nac)}</div>`;
@@ -1203,6 +1640,36 @@ function pageConstrutores() {
     list.map((c, k) => `<tr><td class="n ${posCls(X.rankC.v[c.id])}">${X.rankC.v[c.id] || '–'}</td><td>${cLink(c.id)}</td><td data-v="${esc(c.nac)}">${nat(c.iso, c.nac)}</td><td class="n"><b>${c.v || ''}</b></td><td class="n">${c.p || ''}</td><td class="n">${c.vice?.length || ''}</td><td class="n">${c.tit?.length || ''}</td><td>${c.vice ? c.vice[c.vice.length - 1] : ''}</td></tr>`).join('')
   }</tbody></table></div><p class="subtitle">* Títulos contados pelas classificações finais de construtores (1950–2024).</p>`;
 }
+function formatSeasonsSpan(arr) {
+  if (!arr || !arr.length) return '—';
+  const s = [...new Set(arr)].sort((a, b) => a - b);
+  if (s.length === 1) return String(s[0]);
+  return `${s[0]}–${s[s.length - 1]} (${s.length})`;
+}
+
+function teamDriversBlock(id) {
+  const drvs = X.cDrivers?.[id] || [];
+  if (!drvs.length) return `<p class="muted">Nenhum piloto registrado para esta equipe nas classificações ou corridas.</p>`;
+  const topV = drvs.filter(d => d.v > 0).sort((a, b) => b.v - a.v || b.pod - a.pod).slice(0, 10);
+  const topP = drvs.filter(d => d.p > 0).sort((a, b) => b.p - a.p || b.v - a.v).slice(0, 10);
+  const topPod = drvs.filter(d => d.pod > 0).sort((a, b) => b.pod - a.pod || b.v - a.v).slice(0, 10);
+  const drvLink = d => d.id && X.P[d.id] ? pLink(d.id) : esc(d.name);
+  const miniCard = (title, list, key) => `<div><h6>${title}</h6>${list.length ? `<div class="table-wrap"><table class="datatable"><tbody>${list.map((d, i) => `<tr><td class="n ${posCls(i + 1)}">${i + 1}</td><td>${d.iso ? flg(d.iso, d.nac) : ''} ${drvLink(d)}</td><td class="n"><b>${d[key]}</b></td></tr>`).join('')}</tbody></table></div>` : '<p class="muted small">Sem registros.</p>'}</div>`;
+  const highlights = (topV.length || topP.length || topPod.length) ? `<div class="leaders c-drv-summary">${miniCard('Vitórias por piloto na equipe', topV, 'v')}${miniCard('Poles por piloto na equipe', topP, 'p')}${miniCard('Pódios por piloto na equipe', topPod, 'pod')}</div>` : '';
+  return `${highlights}<div class="table-wrap"><table class="datatable" data-sortable><thead><tr><th data-sort="s">Piloto</th><th data-sort="s">Nac.</th><th data-sort="n">Temporadas</th><th class="n" data-sort="n">Vitórias</th><th class="n" data-sort="n">Poles</th><th class="n" data-sort="n">Pódios</th><th class="n" data-sort="n">Melhor pos.</th><th class="n" data-sort="n">Pts equipe</th></tr></thead><tbody>${
+    drvs.map(d => `<tr class="${d.titles?.length ? 'champrow' : ''}"><td data-v="${esc(norm(d.name))}">${drvLink(d)}${d.titles?.length ? ` <span class="star" title="Campeão pela equipe: ${d.titles.join(', ')}">★</span>` : ''}</td><td data-v="${esc(d.nac)}">${d.nac ? nat(d.iso, d.nac) : '—'}</td><td data-v="${d.seasons.length}" class="muted small">${esc(formatSeasonsSpan(d.seasons))}</td><td class="n"><b>${d.v || ''}</b></td><td class="n">${d.p || ''}</td><td class="n">${d.pod || ''}</td><td class="n ${d.bestPos ? posCls(d.bestPos) : ''}" data-v="${d.bestPos ?? 999}">${d.bestPos ? d.bestPos + 'º' : '—'}</td><td class="n" data-v="${d.pts || 0}">${d.pts ? fmt(d.pts, Number.isInteger(d.pts) ? 0 : 1) : ''}</td></tr>`).join('')
+  }</tbody></table></div>`;
+}
+
+function chasOfAll(id) {
+  const rows = X.cChassis?.[id] || [];
+  if (!rows.length) return '';
+  const lin = rows.find(r => r.lin)?.lin || '';
+  return `<h5>Chassis da equipe <b>(${rows.length})</b>${lin ? ` <span class="muted">· <a href="#/chassis/${encodeURIComponent(lin)}">linhagem completa »</a></span>` : ''}</h5><div class="table-wrap"><table class="datatable" data-sortable><thead><tr><th class="n" data-sort="n">Ano</th><th data-sort="s">Modelo / Chassi</th><th data-sort="s">Equipe</th></tr></thead><tbody>${
+    rows.map(r => `<tr class="${r.ch ? 'champrow' : ''}"><td class="n">${r.y ? yLink(r.y) : '—'}</td><td><b>${esc(r.m)}</b>${r.ch ? ' <span class="star" title="Modelo campeão mundial de construtores">★</span>' : ''}</td><td class="muted">${esc(r.t)}</td></tr>`).join('')
+  }</tbody></table></div>`;
+}
+
 function pageConstrutor(id) {
   const c = X.C[id]; if (!c) return notFound();
   const order = H.C.slice().sort((a, b) => (b.v || 0) - (a.v || 0) || (b.p || 0) - (a.p || 0));
@@ -1213,17 +1680,23 @@ function pageConstrutor(id) {
   const recs = X.recOf[id] || [];
   const eng = X.E[id];
   const years = H.T.filter(t => t.vc === id || t.cc === id);
+  const drvs = X.cDrivers?.[id] || [];
+  const chas = X.cChassis?.[id] || [];
+  const ficha = X.allFichas?.[id];
+  const podTot = ficha?.pod || byGP.reduce((s, x) => s + (x.pod || 0), 0);
   return `<div class="profile">
     <div class="pic"><div class="pic-hero">${c.iso ? `<span class="pic-flag-wrap"><img class="pic-flag" src="https://flagcdn.com/w160/${esc(c.iso)}.png" alt="" width="140"><i class="pic-flag-sheen"></i></span>` : ''}${c.logo ? `<span class="badge lg badge-photo" style="--c:${esc(c.cor || '#176AC7')};border-radius:8px"><img src="${c.logo}" alt="${esc(c.nome)}"></span>` : `<span class="badge lg" style="--c:${esc(c.cor || '#176AC7')};border-radius:8px"><span>${esc(c.nome.slice(0, 3).toUpperCase())}</span></span>`}</div><div class="num">${c.v || 0} <i>vitórias</i></div></div>
     <fieldset class="facts">
       <div class="field"><div>Construtor</div><div class="${champCls(c)}">${esc(c.nome)}</div></div>
       <div class="field"><div>Nacionalidade</div><div>${nat(c.iso, c.nac)} ${esc(countryName(c.nac))}</div></div>
       <div class="field"><div>Status</div><div>${c.camp === 'ativo' ? '<span class="ch-a">Campeão — em atividade</span>' : c.camp === 'ex' ? '<span class="ch-x">Campeão — não ativo</span>' : isActiveCons(c) ? '<span class="act-cur">Construtor ativo no grid atual da F1</span>' : 'Sem título de construtores'}</div></div>
-      ${c.sede ? `<div class="field"><div>Sede</div><div>${esc(c.sede)}</div></div>` : ''}
+      ${c.sede || ficha?.sede ? `<div class="field"><div>Sede</div><div>${esc(cap(c.sede || ficha.sede))}</div></div>` : ''}
       ${c.motorAtual ? `<div class="field"><div>Motor</div><div>${esc(c.motorAtual)}</div></div>` : ''}
       ${c.pilotosAtuais ? `<div class="field"><div>Pilotos atuais</div><div>${esc(c.pilotosAtuais)}</div></div>` : ''}
       <div class="field"><div>Vitórias</div><div>${c.v || 0}${X.rankC.v[id] ? ` · ${ord(X.rankC.v[id])} no ranking` : ''}</div></div>
       <div class="field"><div>Pole-positions</div><div>${c.p || 0}${X.rankC.p[id] ? ` · ${ord(X.rankC.p[id])} no ranking` : ''}</div></div>
+      <div class="field"><div>Pódios</div><div>${podTot || '—'}</div></div>
+      <div class="field"><div>Pilotos na equipe</div><div>${drvs.length ? `<b>${drvs.length}</b> piloto${drvs.length > 1 ? 's' : ''}` : '—'}${chas.length ? ` · <b>${chas.length}</b> chassi${chas.length > 1 ? 's' : ''}` : ''}</div></div>
       <div class="field"><div>Títulos</div><div>${c.tit ? `${c.tit.length} (${c.tit.map(yLink).join(', ')})` : '—'}</div></div>
       <div class="field"><div>Vice-campeonatos</div><div>${c.vice ? `${c.vice.length} (${yrs(c.vice)})` : '—'}</div></div>
       ${chefeOf(id)}
@@ -1231,11 +1704,14 @@ function pageConstrutor(id) {
     </fieldset></div>
   ${fichaOf(id)}
   <div class="separator"></div>
+  <h5>Pilotos que correram pela <b>${esc(c.nome)}</b> <span class="muted">(${drvs.length} piloto${drvs.length !== 1 ? 's' : ''} · vitórias, poles e pódios dentro da equipe)</span></h5>
+  ${teamDriversBlock(id)}
+  <div class="separator"></div>
   <div class="two-col">
     <div><h5>Pódios e poles por <b>Grande Prêmio</b></h5>${byGP.length ? `<div class="table-wrap"><table class="datatable" data-sortable><thead><tr><th data-sort="s">GP</th><th class="n" data-sort="n">Pódios*</th><th class="n" data-sort="n">1º</th><th class="n" data-sort="n">2º</th><th class="n" data-sort="n">3º</th><th class="n" data-sort="n">Poles</th></tr></thead><tbody>${byGP.map(x => `<tr><td>${gCell(x.g)}</td><td class="n"><b>${x.pod || ''}</b></td><td class="n">${x.p1 || ''}</td><td class="n">${x.p2 || ''}</td><td class="n">${x.p3 || ''}</td><td class="n">${x.p || ''}</td></tr>`).join('')}</tbody></table></div><p class="small muted">* Pódios por GP contados a partir dos resultados corrida a corrida.</p>` : '<p class="muted">Sem pódios ou poles por GP registradas.</p>'}</div>
     <div><h5><b>Recordes</b></h5>${recs.length ? `<ul class="reclist">${recs.map(x => `<li><b>${esc(x.title)}</b> — ${esc(x.v)}${x.x ? ` <span class="muted">(${esc(x.x)})</span>` : ''}</li>`).join('')}</ul>` : '<p class="muted">Nenhum recorde absoluto.</p>'}
-    ${X.cS[id] ? `<h5>Temporadas no <b>top 10</b></h5><div class="table-wrap"><table class="datatable" data-sortable><thead><tr><th class="n" data-sort="n">Ano</th><th class="n" data-sort="n">Pos.</th><th data-sort="s">Equipe</th><th class="n" data-sort="n">Pts</th></tr></thead><tbody>${X.cS[id].map(s => `<tr><td class="n">${yLink(s.ano)}</td><td class="n ${posCls(s.pos)}">${s.pos}º</td><td class="muted">${esc(s.nome)}</td><td class="n">${s.pts ?? '—'}</td></tr>`).join('')}</tbody></table></div>` : ''}
-    ${chasOf(id)}
+    ${chasOfAll(id)}
+    ${X.cS[id] ? `<h5>Temporadas nos <b>construtores</b></h5><div class="table-wrap"><table class="datatable" data-sortable><thead><tr><th class="n" data-sort="n">Ano</th><th class="n" data-sort="n">Pos.</th><th data-sort="s">Equipe</th><th class="n" data-sort="n">Pts</th></tr></thead><tbody>${X.cS[id].map(s => `<tr><td class="n">${yLink(s.ano)}</td><td class="n ${posCls(s.pos)}">${s.pos}º</td><td class="muted">${esc(s.nome)}</td><td class="n">${s.pts ?? '—'}</td></tr>`).join('')}</tbody></table></div>` : ''}
     ${years.length && !X.cS[id] ? `<h5>Temporadas em <b>destaque</b></h5><div class="table-wrap"><table class="datatable"><thead><tr><th class="n">Ano</th><th>Posição</th><th>Motor campeão</th></tr></thead><tbody>${years.reverse().map(t => `<tr><td class="n">${t.ano}</td><td>${t.cc === id ? '<b class="ch-a">Campeão</b>' : 'Vice-campeão'}</td><td>${t.mot ? eCell(t.mot) : '—'}</td></tr>`).join('')}</tbody></table></div>` : ''}</div>
   </div>`;
 }
@@ -1426,7 +1902,7 @@ const cap = s => String(s || '').toLowerCase().replace(/(^|[\s\-(/])(\p{L})/gu, 
 const dName = (n, id) => id && X.P[id] ? pLink(id) : esc(/[a-z]/.test(n) ? n : cap(n));
 const noDocs = () => `<div class="empty">Os documentos complementares não foram carregados. <a href="#/">Voltar ao início</a></div>`;
 const ARQ = [
-  ['fichas', 'Fichas das equipes', 'Ferrari, Aston Martin, McLaren, Williams, Red Bull, Toyota, Honda e Lamborghini: modelos e pilotos ano a ano'],
+  ['fichas', 'Fichas das equipes', 'Fichas completas de todas as equipes da história da F1 Fantasy: chassis, temporadas, estatísticas e pilotos ano a ano'],
   ['historia', 'História da F1', 'Resumo de cada temporada e calendário, 1950–2025'],
   ['linhagens', 'Linhagens de construtores', 'As vagas do grid e a sucessão de equipes desde 1950'],
   ['chefes', 'Chefes de equipe', 'Diretores atuais e antigos de cada equipe'],
@@ -1650,41 +2126,100 @@ function pageTemporadaDoc(y) {
 /* Fichas das equipes (documentos GERAL) */
 const ERAS = [[1950, 1969], [1970, 1983], [1984, 2005], [2006, 2021], [2022, 2100]];
 const eraLbl = e => { const [a, b] = ERAS[e - 1]; return b > 2030 ? `${a}–` : `${a}–${b}`; };
-const fichaOf = id => { const f = D?.fichas?.[id]; if (!f) return ''; return `<div class="separator"></div><div class="fichamini"><div class="fichalogos">${f.logos.map(([per, fn]) => `<figure><img src="img/equipes/${fn}" alt="Logo ${esc(f.nome)} ${esc(per)}" loading="lazy"><figcaption>${esc(per.replace(/\s*-\s*/g, '–'))}</figcaption></figure>`).join('')}</div><p><b>${esc(f.nome)}</b> · estreia ${f.est} · sede ${esc(cap(f.sede))}. <a href="#/ficha/${id}">Ficha completa da equipe: modelos e pilotos ano a ano »</a></p></div>`; };
-function pageFichas() {
+const fichaOf = id => {
+  const f = X.allFichas?.[id];
+  if (!f) return '';
+  const logosHtml = f.logos?.length ? `<div class="fichalogos">${f.logos.map(([per, fn]) => `<figure><img src="img/equipes/${fn}" alt="Logo ${esc(f.nome)} ${esc(per)}" loading="lazy"><figcaption>${esc(per.replace(/\s*-\s*/g, '–'))}</figcaption></figure>`).join('')}</div>` : '';
+  const meta = [f.est ? `estreia ${f.est}` : '', f.sede ? `sede ${cap(f.sede)}` : '', f.anos?.length ? `${f.anos.length} temporada(s)` : ''].filter(Boolean).join(' · ');
+  return `<div class="separator"></div><div class="fichamini">${logosHtml}<p><b>${esc(f.nome)}</b>${meta ? ` · ${esc(meta)}` : ''}. <a href="#/ficha/${id}">Ficha completa da equipe: chassis, temporadas e pilotos ano a ano »</a></p></div>`;
+};
+
+function pageFichas(filter = '') {
   setChrome('Fichas das equipes', null, null, 'arquivo');
-  if (!D?.fichas) return noDocs();
-  const F = Object.entries(D.fichas).sort((a, b) => a[1].est - b[1].est);
-  return arqTabs('fichas') + `<p class="subtitle">Fichas oficiais de ${F.length} equipes: logos, sede, modelos de cada temporada e a dupla de pilotos com a posição final.</p>
-  <div class="fichagrid">${F.map(([id, f]) => `<a class="fichacard" href="#/ficha/${id}"><span class="fl"><img src="img/equipes/${f.logos[f.logos.length - 1][1]}" alt="Logo ${esc(f.nome)}" loading="lazy"></span><b>${esc(f.nome)}</b><span>${f.est}–${f.anos[f.anos.length - 1][0] >= 2025 ? '' : f.anos[f.anos.length - 1][0]} · ${esc(cap(f.sede))}</span><span>${f.tc} título(s) de construtores · ${f.v} vitórias</span></a>`).join('')}</div>
-  ${D.fichasDiv?.length ? `<div class="separator"></div><h5>Divergências entre as fichas e o restante do site</h5><p class="small muted">Os números do site vêm das folhas de estatísticas e dos resultados GP a GP; quando a ficha diverge, o site mantém esses valores e registra a diferença aqui.</p><ul class="reclist small">${D.fichasDiv.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}`;
+  const all = Object.values(X.allFichas || {}).sort((a, b) => (b.tc || 0) - (a.tc || 0) || (b.v || 0) - (a.v || 0) || (b.p || 0) - (a.p || 0) || a.nome.localeCompare(b.nome, 'pt'));
+  const fKey = ['ativas', 'oficiais', 'vencedoras'].includes(filter) ? filter : '';
+  const list = all.filter(f => {
+    if (fKey === 'ativas') return f.ativo;
+    if (fKey === 'oficiais') return f.official;
+    if (fKey === 'vencedoras') return (f.v || 0) > 0;
+    return true;
+  });
+  const nAt = all.filter(f => f.ativo).length;
+  const nOf = all.filter(f => f.official).length;
+  const nWn = all.filter(f => (f.v || 0) > 0).length;
+  const cardImg = f => {
+    if (f.logos?.length) return `<span class="fl"><img src="img/equipes/${f.logos[f.logos.length - 1][1]}" alt="Logo ${esc(f.nome)}" loading="lazy"></span>`;
+    if (f.logo) return `<span class="fl"><img src="${f.logo}" alt="Logo ${esc(f.nome)}" loading="lazy"></span>`;
+    return `<span class="fl ficha-badge-card" style="--c:${esc(f.cor || '#176AC7')}">${f.iso ? flg(f.iso, f.nac) : ''}<b>${esc(f.nome.slice(0, 3).toUpperCase())}</b></span>`;
+  };
+  return arqTabs('fichas') + `<div class="ficha-toolbar">
+    <div class="alpha" style="margin:0">
+      <a href="#/fichas" class="${!fKey ? 'Fav' : ''}">Todas (${all.length})</a>
+      <a href="#/fichas/ativas" class="${fKey === 'ativas' ? 'Fav' : ''} act-pill">● Ativas 2025 (${nAt})</a>
+      ${nOf ? `<a href="#/fichas/oficiais" class="${fKey === 'oficiais' ? 'Fav' : ''}">Dossiê oficial (${nOf})</a>` : ''}
+      <a href="#/fichas/vencedoras" class="${fKey === 'vencedoras' ? 'Fav' : ''}">Com vitórias (${nWn})</a>
+    </div>
+    <input id="fichaFilterInput" type="search" placeholder="Filtrar equipe…" aria-label="Filtrar equipe">
+  </div>
+  <p class="subtitle">Fichas completas de todas as ${all.length} equipes da Fórmula 1 Fantasy: chassis, temporadas, estatísticas e pilotos ano a ano.</p>
+  <div class="fichagrid" id="fichaGrid">${list.map(f => {
+    const c = X.C[f.id];
+    const per = f.est ? `${f.est}–${f.ativo || (f.ult >= 2025) ? '' : (f.ult || f.est)}` : 'Histórica';
+    return `<a class="fichacard" data-name="${esc(norm(f.nome))}" href="#/ficha/${f.id}">${cardImg(f)}<b class="${c ? champCls(c) : ''}">${esc(f.nome)}</b><span>${esc(per)}${f.sede ? ` · ${esc(cap(f.sede))}` : ''}</span><span>${f.tc || 0} título(s) · ${f.v || 0}V · ${f.p || 0}P · ${(X.cDrivers?.[f.id] || []).length} pil.</span></a>`;
+  }).join('')}</div>
+  ${D?.fichasDiv?.length ? `<div class="separator"></div><h5>Divergências entre as fichas e o restante do site</h5><p class="small muted">Os números do site vêm das folhas de estatísticas e dos resultados GP a GP; quando a ficha diverge, o site mantém esses valores e registra a diferença aqui.</p><ul class="reclist small">${D.fichasDiv.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}`;
 }
+
 function pageFicha(id) {
-  if (!D?.fichas) return noDocs();
-  const f = D.fichas[id]; if (!f) return notFound();
-  const ids = Object.keys(D.fichas).sort((a, b) => D.fichas[a].est - D.fichas[b].est); const i = ids.indexOf(id);
-  const nm = k => X.C[k]?.nome || D.fichas[k].nome;
+  const f = X.allFichas?.[id];
+  if (!f) return notFound();
+  const ids = Object.keys(X.allFichas).sort((a, b) => (X.allFichas[b].tc || 0) - (X.allFichas[a].tc || 0) || (X.allFichas[b].v || 0) - (X.allFichas[a].v || 0) || X.allFichas[a].nome.localeCompare(X.allFichas[b].nome, 'pt'));
+  const i = ids.indexOf(id);
+  const nm = k => X.allFichas[k]?.nome || k;
   setChrome(f.nome, ids[i - 1] && {href: `#/ficha/${ids[i - 1]}`, text: cap(nm(ids[i - 1]))}, ids[i + 1] && {href: `#/ficha/${ids[i + 1]}`, text: cap(nm(ids[i + 1]))}, 'arquivo');
-  const T = Object.fromEntries(H.T.map(t => [t.ano, t]));
+  const T = Object.fromEntries((H.T || []).map(t => [t.ano, t]));
   const c = X.C[id];
-  const row = ([y, mod, pos, L]) => { const cc = T[y]?.cc === id; return `<tr class="${cc ? 'champrow' : ''}"><td class="n">${H.Z?.[y] || D.hist[y] ? yLink(y) : y}</td><td><b>${esc(mod)}</b>${cc ? ' <span class="star" title="Campeão de construtores">★</span>' : ''}</td><td class="n ${pos ? posCls(pos) : ''}">${pos === 0 ? '<span class="muted">cancelada</span>' : pos ? pos + 'º' : '—'}</td><td>${L.map(([nac, p, n, dp]) => `<span class="fp">${natc(nac)} ${dName(n, p)}${dp ? ` <span class="muted">(${dp}º)</span>` : ''}${p && T[y]?.cp === p ? ' <span class="tag champtag" title="Campeão de pilotos">campeão</span>' : ''}</span>`).join('')}</td></tr>`; };
-  const secs = f.eras.map(([e, img]) => { const [a, b] = ERAS[e - 1]; const rows = f.anos.filter(r => r[0] >= a && r[0] <= b); return rows.length ? `<section class="fichaera"><h5>${eraLbl(e)}</h5><div class="fichaerabox"><figure class="fichacar"><img src="img/equipes/${img}" alt="Carro ${esc(f.nome)} ${eraLbl(e)}" loading="lazy"></figure>${tblw('<th class="n">Ano</th><th>Modelo</th><th class="n">Pos.</th><th>Pilotos (posição final)</th>', rows.map(row).join(''), 'fichatbl')}</div></section>` : ''; }).join('');
-  const tpl = f.anos.filter(r => r[3].some(x => x[1] && T[r[0]]?.cp === x[1])).length;
-  const npil = new Set(f.anos.flatMap(r => r[3].map(x => x[1] || x[2]))).size;
+  const row = ([y, mod, pos, L, pts]) => {
+    const cc = T[y]?.cc === id;
+    return `<tr class="${cc ? 'champrow' : ''}"><td class="n">${H.Z?.[y] || D?.hist?.[y] ? yLink(y) : y}</td><td><b>${esc(mod || '—')}</b>${cc ? ' <span class="star" title="Campeão de construtores">★</span>' : ''}</td><td class="n ${pos ? posCls(pos) : ''}">${pos === 0 ? '<span class="muted">cancelada</span>' : pos ? pos + 'º' : '—'}</td><td class="n">${pts != null ? `<b>${pts}</b>` : '<span class="muted">—</span>'}</td><td>${(L || []).length ? L.map(([nac, p, n, dp]) => `<span class="fp">${nac ? natc(nac) : ''} ${dName(n, p)}${dp ? ` <span class="muted">(${dp}º)</span>` : ''}${p && T[y]?.cp === p ? ' <span class="tag champtag" title="Campeão de pilotos">campeão</span>' : ''}</span>`).join('') : '<span class="muted">—</span>'}</td></tr>`;
+  };
+  let secs = '';
+  if (f.eras?.length) {
+    secs = f.eras.map(([e, img]) => {
+      const [a, b] = ERAS[e - 1];
+      const rows = f.anos.filter(r => r[0] >= a && r[0] <= b);
+      return rows.length ? `<section class="fichaera"><h5>${eraLbl(e)}</h5><div class="fichaerabox"><figure class="fichacar"><img src="img/equipes/${img}" alt="Carro ${esc(f.nome)} ${eraLbl(e)}" loading="lazy"></figure>${tblw('<th class="n">Ano</th><th>Chassi / Modelo</th><th class="n">Pos.</th><th class="n">Pts</th><th>Pilotos (posição final)</th>', rows.map(row).join(''), 'fichatbl')}</div></section>` : '';
+    }).join('');
+  } else if (f.anos?.length) {
+    secs = `<section class="fichaera"><h5>Histórico temporada a temporada <span class="muted">(${f.anos.length} temporada${f.anos.length > 1 ? 's' : ''})</span></h5>${tblw('<th class="n">Ano</th><th>Chassi / Modelo</th><th class="n">Pos.</th><th class="n">Pts</th><th>Pilotos (posição final)</th>', f.anos.slice().reverse().map(row).join(''), 'fichatbl')}</section>`;
+  } else {
+    secs = `<p class="muted">Sem registro detalhado ano a ano para esta equipe.</p>`;
+  }
+  const drvs = X.cDrivers?.[id] || [];
+  const chas = X.cChassis?.[id] || [];
+  const heroPic = f.logos?.length
+    ? `<div class="pic fichalogos">${f.logos.map(([per, fn]) => `<figure><img src="img/equipes/${fn}" alt="Logo ${esc(f.nome)} ${esc(per)}"><figcaption>${esc(per.replace(/\s*-\s*/g, '–'))}</figcaption></figure>`).join('')}</div>`
+    : `<div class="pic"><div class="pic-hero">${f.iso ? `<span class="pic-flag-wrap"><img class="pic-flag" src="https://flagcdn.com/w160/${esc(f.iso)}.png" alt="" width="140"><i class="pic-flag-sheen"></i></span>` : ''}${f.logo ? `<span class="badge lg badge-photo" style="--c:${esc(f.cor || '#176AC7')};border-radius:8px"><img src="${f.logo}" alt="${esc(f.nome)}"></span>` : `<span class="badge lg" style="--c:${esc(f.cor || '#176AC7')};border-radius:8px"><span>${esc(f.nome.slice(0, 3).toUpperCase())}</span></span>`}</div><div class="num">${f.v || 0} <i>vitórias</i></div></div>`;
   return arqTabs('fichas') + `<div class="profile">
-    <div class="pic fichalogos">${f.logos.map(([per, fn]) => `<figure><img src="img/equipes/${fn}" alt="Logo ${esc(f.nome)} ${esc(per)}"><figcaption>${esc(per.replace(/\s*-\s*/g, '–'))}</figcaption></figure>`).join('')}</div>
+    ${heroPic}
     <fieldset class="facts">
-      <div class="field"><div>Equipe</div><div><b>${esc(f.nome)}</b>${c ? ` · <a href="#/construtor/${id}">página do construtor »</a>` : ''}</div></div>
-      <div class="field"><div>Estreia</div><div>${yLink(f.est)}</div></div>
-      <div class="field"><div>Sede</div><div>${esc(cap(f.sede))}</div></div>
+      <div class="field"><div>Equipe</div><div><b class="${c ? champCls(c) : ''}">${esc(f.nome)}</b>${c ? ` · <a href="#/construtor/${id}">página do construtor »</a>` : ''}</div></div>
+      ${f.nac ? `<div class="field"><div>Nacionalidade</div><div>${nat(f.iso, f.nac)} ${esc(countryName(f.nac))}</div></div>` : ''}
+      ${f.est ? `<div class="field"><div>Estreia</div><div>${H.Z?.[f.est] ? yLink(f.est) : f.est}</div></div>` : ''}
+      ${f.sede ? `<div class="field"><div>Sede</div><div>${esc(cap(f.sede))}</div></div>` : ''}
       <div class="field"><div>Títulos de construtores</div><div>${f.tc}${c?.tit ? ` <span class="muted">(${c.tit.map(yLink).join(', ')})</span>` : ''}</div></div>
-      <div class="field"><div>Títulos de pilotos</div><div>${f.tp}${tpl !== f.tp ? ` <span class="muted">(a lista ano a ano mostra ${tpl})</span>` : ''}</div></div>
-      <div class="field"><div>Vitórias</div><div>${f.v}${c && c.v !== f.v ? ` <span class="muted">(o site conta ${c.v})</span>` : ''}</div></div>
-      <div class="field"><div>Pole-positions</div><div>${f.p}${c && c.p !== f.p ? ` <span class="muted">(o site conta ${c.p})</span>` : ''}</div></div>
-      <div class="field"><div>Pilotos</div><div>${f.npil[0]} <span class="muted">(até ${f.npil[1]}; ${npil} nomes na lista ano a ano)</span></div></div>
-      <div class="field"><div>Temporadas</div><div>${f.anos.length} <span class="muted">(${f.anos[0][0]}–${f.anos[f.anos.length - 1][0]})</span></div></div>
+      <div class="field"><div>Títulos de pilotos</div><div>${f.tp}${f.official && f.tpCalc !== f.tp ? ` <span class="muted">(a lista ano a ano mostra ${f.tpCalc})</span>` : ''}</div></div>
+      <div class="field"><div>Vitórias</div><div>${f.v}</div></div>
+      <div class="field"><div>Pole-positions</div><div>${f.p}</div></div>
+      <div class="field"><div>Pódios</div><div>${f.pod || '—'}</div></div>
+      <div class="field"><div>Pilotos</div><div><b>${drvs.length || f.npil[0]}</b>${chas.length ? ` · <b>${chas.length}</b> chassi(s)` : ''}</div></div>
+      ${f.anos.length ? `<div class="field"><div>Temporadas</div><div>${f.anos.length} <span class="muted">(${f.anos[0][0]}–${f.anos[f.anos.length - 1][0]})</span></div></div>` : ''}
+      ${chefeOf(id)}
     </fieldset></div>
-  <div class="separator"></div>${secs}`;
+  <div class="separator"></div>${secs}
+  <div class="separator"></div>
+  <h5>Pilotos que correram pela <b>${esc(f.nome)}</b> <span class="muted">(${drvs.length} piloto${drvs.length !== 1 ? 's' : ''})</span></h5>
+  ${teamDriversBlock(id)}`;
 }
 
 
@@ -2095,6 +2630,7 @@ function edConstrutoresHTML() {
             <label>Motor atual<input name="motorAtual" value="${esc(cur.motorAtual || '')}" placeholder="Ex: Ferrari"></label>
             <label>Pilotos atuais<input name="pilotosAtuais" value="${esc(cur.pilotosAtuais || '')}" placeholder="Ex: ARTURO, ALONSO"></label>
             <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" name="ativo" ${isActiveCons(cur) ? 'checked' : ''} style="width:auto"> Construtor ativo (grid atual)</label>
+            <label class="full">Chassis personalizados (um por linha: <code>Ano, Modelo</code>)<textarea name="chassisText" rows="3" placeholder="2025, SF-25&#10;2024, SF-24">${esc((cur.chassis || []).map(x => `${x.y || ''}, ${x.m || ''}`).join('\n'))}</textarea></label>
           </div>
         </div>
       </fieldset>
@@ -2394,6 +2930,14 @@ function saveEditorForm(form) {
     const mAt = String(fd.get('motorAtual') || '').trim(); if (mAt) c.motorAtual = mAt; else delete c.motorAtual;
     const pAt = String(fd.get('pilotosAtuais') || '').trim(); if (pAt) c.pilotosAtuais = pAt; else delete c.pilotosAtuais;
     if (fd.get('ativo') === 'on') c.ativo = true; else delete c.ativo;
+    const chLines = String(fd.get('chassisText') || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    const chParsed = chLines.map(ln => {
+      const parts = ln.split(/[,\-–]/);
+      const y = parseInt(parts[0], 10);
+      const m = parts.length > 1 ? parts.slice(1).join('-').trim() : ln;
+      return m ? {y: isNaN(y) ? 0 : y, m} : null;
+    }).filter(Boolean);
+    if (chParsed.length) c.chassis = chParsed; else delete c.chassis;
     ED.sel = c.id;
     edPersist('H', `Construtor ${c.nome} salvo!`);
     route();
@@ -4142,7 +4686,7 @@ function route() {
     case 'nacao': html = pageNacao(a); break;
     case 'fontes': html = pageFontes(); break;
     case 'arquivo': html = pageArquivo(); break;
-    case 'fichas': html = pageFichas(); break;
+    case 'fichas': html = pageFichas(a); break;
     case 'ficha': html = pageFicha(a); break;
     case 'historia': html = pageHistoria(a); break;
     case 'linhagens': html = pageLinhagens(); break;
@@ -4173,6 +4717,11 @@ function route() {
 }
 
 function bindPage() {
+  const ffi = $('#fichaFilterInput');
+  if (ffi) ffi.addEventListener('input', () => {
+    const q = norm(ffi.value.trim());
+    $$('#fichaGrid .fichacard').forEach(el => { el.style.display = (!q || (el.dataset.name || '').includes(q)) ? '' : 'none'; });
+  });
   const sb = $('#searchBox'); if (sb) bindSearch(sb, $('#searchResults'));
   $$('[data-nat-mode]').forEach(btn => btn.addEventListener('click', () => {
     store.set('sff1.natMode', btn.dataset.natMode);

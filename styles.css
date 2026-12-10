@@ -714,3 +714,10 @@ tr.season-live td{background:color-mix(in srgb, var(--pale) 65%, transparent)}
 .s25-who{flex:1;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .s25-meta{display:flex;align-items:center;gap:6px;white-space:nowrap}
 @media (max-width:680px){.s25-startgrid{grid-template-columns:1fr}.s25-slot.odd{margin-top:0}}
+/* --- v13: Construtor stats, Chassis & Fichas de Todas as Equipes --- */
+.c-drv-summary { margin-bottom: 14px; }
+.c-drv-summary h6 { margin: 0 0 6px; font-size: 12px; font-weight: 700; color: var(--brand-dark, #176AC7); text-transform: uppercase; letter-spacing: .03em; }
+.ficha-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 8px 0 10px; }
+#fichaFilterInput { padding: 6px 10px; border: 1px solid var(--border, #d0d7de); border-radius: 6px; background: var(--card, #fff); color: var(--fg, #111); font-size: 13px; min-width: 210px; }
+.ficha-badge-card { display: inline-flex !important; align-items: center; justify-content: center; gap: 6px; background: var(--c, #176AC7); color: #fff; border-radius: 8px; padding: 10px 14px; min-height: 44px; font-size: 15px; letter-spacing: .05em; }
+.ficha-badge-card b { color: #fff !important; }
