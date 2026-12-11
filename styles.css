@@ -721,3 +721,7 @@ tr.season-live td{background:color-mix(in srgb, var(--pale) 65%, transparent)}
 #fichaFilterInput { padding: 6px 10px; border: 1px solid var(--border, #d0d7de); border-radius: 6px; background: var(--card, #fff); color: var(--fg, #111); font-size: 13px; min-width: 210px; }
 .ficha-badge-card { display: inline-flex !important; align-items: center; justify-content: center; gap: 6px; background: var(--c, #176AC7); color: #fff; border-radius: 8px; padding: 10px 14px; min-height: 44px; font-size: 15px; letter-spacing: .05em; }
 .ficha-badge-card b { color: #fff !important; }
+
+/* Link separado de motor ao lado do construtor (v16) */
+a.eng-link, span.eng-link { color: var(--muted, #5c667a); font-weight: 500; text-decoration: none; }
+a.eng-link:hover { color: var(--blue, #176AC7); text-decoration: underline; }

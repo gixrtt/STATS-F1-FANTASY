@@ -24,6 +24,62 @@ const store = {
   }
 };
 const norm = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const fmtConsName = s => String(s || '').trim().toUpperCase();
+const ENG_ALIAS_MAP = {
+  'porshe': 'Porsche', 'porsche': 'Porsche',
+  'merced': 'Mercedes', 'merced.': 'Mercedes', 'mercedes': 'Mercedes',
+  'petr': 'Petronas', 'petr.': 'Petronas', 'petronas': 'Petronas',
+  'a.martin': 'Aston Martin', 'ast.martin': 'Aston Martin', 'a.m': 'Aston Martin', 'a m': 'Aston Martin', 'aston martin': 'Aston Martin',
+  'tag heuer': 'Tag Heuer', 'tag': 'Tag',
+  'bmw': 'Bmw', 'brm': 'Brm', 'acer': 'Acer', 'audi': 'Audi', 'arancia': 'Arancia',
+  'cosworth': 'Cosworth', 'ferrari': 'Ferrari', 'ford': 'Ford', 'honda': 'Honda',
+  'lamborghini': 'Lamborghini', 'maserati': 'Maserati', 'peugeot': 'Peugeot',
+  'renault': 'Renault', 'repco': 'Repco', 'toyota': 'Toyota', 'climax': 'Climax',
+  'alfa romeo': 'Alfa Romeo', 'matra': 'Matra'
+};
+const fmtEngName = s => {
+  const raw = String(s || '').trim();
+  if (!raw) return '';
+  const k = norm(raw).replace(/\.+$/, '').replace(/\s+/g, ' ').trim();
+  if (ENG_ALIAS_MAP[k]) return ENG_ALIAS_MAP[k];
+  return raw.toLowerCase().replace(/(^|[\s\-/])([a-z\u00e0-\u00f6\u00f8-\u00ff])/g, (_, sep, ch) => sep + ch.toUpperCase());
+};
+const KNOWN_ENGINE_KEYS = [
+  'tag heuer', 'aston martin', 'ast.martin', 'a.martin', 'alfa romeo',
+  'lamborghini', 'mercedes', 'merced.', 'merced', 'cosworth', 'petronas', 'petr.', 'petr',
+  'maserati', 'renault', 'ferrari', 'porsche', 'porshe', 'arancia', 'peugeot',
+  'toyota', 'climax', 'honda', 'repco', 'matra', 'acer', 'audi', 'ford',
+  'bmw', 'brm', 'tag', 'a.m'
+];
+const WORKS_SINGLE_TEAMS = new Set([
+  'aston martin', 'alfa romeo', 'red bull', 'toro rosso', 'force india', 'racing point',
+  'kurtis-kraft', 'kurtis kraft', 'bmw sauber', 'alpha tauri', 'alphatauri',
+  'ferrari', 'mercedes', 'renault', 'honda', 'toyota', 'lamborghini', 'peugeot',
+  'maserati', 'vanwall', 'brm', 'matra', 'lotus', 'climax', 'cooper', 'technissan',
+  'afm', 'porsche', 'porshe', 'ford', 'repco', 'repco int', 'repco int.', 'jaguar',
+  'petronas', 'tyrrell', 'tyrell', 'alpine', 'mclaren', 'williams', 'sauber',
+  'haas', 'dams', 'dallara', 'montreau', 'montverdi', 'modena', 'muller',
+  'benetton', 'ligier', 'lola', 'lacroix', 'caterham', 'catherham', 'steiermark',
+  'aston motorsport'
+]);
+const normalizeRawTeamStr = raw => {
+  let s = String(raw || '').trim();
+  if (!s) return '';
+  s = s.replace(/\bPORSHE\b/gi, 'Porsche');
+  s = s.replace(/\bCATHERHAM\b/gi, 'Caterham');
+  s = s.replace(/\bTYRELL\b/gi, 'Tyrrell');
+  s = s.replace(/\bRACING\s+PNT\.?/gi, 'Racing Point');
+  s = s.replace(/\bASTON\s+MOTORSPORT\b/gi, 'Aston Martin');
+  s = s.replace(/\bREPCO\s+INT\.?/gi, 'Repco');
+  s = s.replace(/\bMULLER\s+RT\s+AUDI\b/gi, 'Muller Audi');
+  s = s.replace(/\bALPHA\s+TAURI\b/gi, 'AlphaTauri');
+  s = s.replace(/\bMERCED\./gi, 'Mercedes');
+  s = s.replace(/\bPETR\./gi, 'Petronas');
+  s = s.replace(/\bAST\.?\s*MARTIN\b/gi, 'Aston Martin');
+  s = s.replace(/\bA\.?\s*MARTIN\b/gi, 'Aston Martin');
+  s = s.replace(/\bA\.M\b/gi, 'Aston Martin');
+  return s.replace(/\s+/g, ' ').trim();
+};
 
 let H; // dados
 const X = {}; // índices
@@ -80,6 +136,259 @@ function index(data) {
     }
   };
   X.remapDriverId = remapDriverId;
+
+  // Remapeamento auxiliar de ID de construtor em todas as estruturas de H e D
+  const remapConstructorId = (oldId, newId) => {
+    if (!oldId || !newId || oldId === newId) return;
+    for (const z of Object.values(H.Z || {})) {
+      if (Array.isArray(z.c)) {
+        for (const row of z.c) if (row[1] === oldId) row[1] = newId;
+      }
+      for (const k of ['veq', 'peq']) {
+        if (!Array.isArray(z[k])) continue;
+        for (const it of z[k]) if (it[0] === oldId) it[0] = newId;
+      }
+    }
+    for (const t of H.T || []) {
+      if (t.cc === oldId) t.cc = newId;
+      if (t.vc === oldId) t.vc = newId;
+    }
+    for (const g of H.G || []) {
+      if (!Array.isArray(g.polc)) continue;
+      const m = new Map();
+      for (const [cid, n] of g.polc) {
+        const id2 = cid === oldId ? newId : cid;
+        m.set(id2, (m.get(id2) || 0) + (+n || 0));
+      }
+      g.polc = [...m.entries()];
+    }
+    if (Array.isArray(H.RC)) {
+      for (const [, cats] of H.RC) for (const [, items] of cats || []) for (const it of items || []) {
+        if (it.r === oldId) it.r = newId;
+        if (it.r2 === oldId) it.r2 = newId;
+      }
+    }
+    if (D?.fichas?.[oldId]) {
+      if (!D.fichas[newId]) {
+        D.fichas[newId] = D.fichas[oldId];
+      } else {
+        const dst = D.fichas[newId], src = D.fichas[oldId];
+        const ySet = new Set((dst.anos || []).map(r => +r[0]));
+        for (const row of src.anos || []) if (!ySet.has(+row[0])) (dst.anos ??= []).push(row);
+      }
+      delete D.fichas[oldId];
+    }
+    if (D?.chassis) {
+      for (const L of D.chassis) for (const row of L.m || []) if (row[3] === oldId) row[3] = newId;
+    }
+  };
+  X.remapConstructorId = remapConstructorId;
+
+  // Remapeamento auxiliar de ID de motor em H.T e H.E
+  const remapEngineId = (oldId, newId) => {
+    if (!oldId || !newId || oldId === newId) return;
+    for (const t of H.T || []) if (t.mot === oldId) t.mot = newId;
+  };
+
+  // Helper genérico para unificar duplicatas de um piloto preservando edições manuais
+  const unifyDriver = (matchFn, canonical) => {
+    const hits = (H.P || []).filter(matchFn);
+    if (hits.length > 1) {
+      hits.sort((a, b) => (b._edited ? 1 : 0) - (a._edited ? 1 : 0) || ((b.gp || 0) + (b.v || 0) * 5 + (b.pod || 0) * 2) - ((a.gp || 0) + (a.v || 0) * 5 + (a.pod || 0) * 2) || (a.id === canonical.id ? -1 : 1));
+      const keep = hits[0];
+      for (let i = 1; i < hits.length; i++) {
+        const dup = hits[i];
+        for (const k of ['gp', 'v', 'p', 'pod', 'vn', 'pn', 'podn']) {
+          const mx = Math.max(keep[k] || 0, dup[k] || 0);
+          if (mx) keep[k] = mx;
+        }
+        if (dup.tit?.length) keep.tit = [...new Set([...(keep.tit || []), ...dup.tit])].sort((a, b) => a - b);
+        if (dup.vice?.length) keep.vice = [...new Set([...(keep.vice || []), ...dup.vice])].sort((a, b) => a - b);
+        if (!keep.avatar && dup.avatar) keep.avatar = dup.avatar;
+        if (!keep.helmet && dup.helmet) keep.helmet = dup.helmet;
+        if (!keep.suit && dup.suit) keep.suit = dup.suit;
+        if (!keep.camp && dup.camp) keep.camp = dup.camp;
+        remapDriverId(dup.id, keep.id);
+      }
+      const dropIds = new Set(hits.slice(1).map(x => x.id));
+      H.P = H.P.filter(p => !dropIds.has(p.id) || p === keep);
+      if (!keep._edited) {
+        if (canonical.n) keep.n = canonical.n;
+        if (canonical.s) keep.s = canonical.s;
+        if (canonical.nac) keep.nac = canonical.nac;
+        if (canonical.iso) keep.iso = canonical.iso;
+      }
+    } else if (hits.length === 1) {
+      const keep = hits[0];
+      if (!keep._edited) {
+        if (canonical.n) keep.n = canonical.n;
+        if (canonical.s) keep.s = canonical.s;
+        if (canonical.nac && canonical.forceNac) keep.nac = canonical.nac;
+        else if (canonical.nac && !keep.nac) keep.nac = canonical.nac;
+        if (canonical.iso && canonical.forceNac) keep.iso = canonical.iso;
+        else if (canonical.iso && !keep.iso) keep.iso = canonical.iso;
+      }
+    } else if (canonical.createIfMissing) {
+      H.P.push({id: canonical.id, n: canonical.n, s: canonical.s, nac: canonical.nac || '', iso: canonical.iso || '', gp: 0, v: 0, p: 0, pod: 0});
+    }
+  };
+
+  // Unificação e correção dos pilotos solicitados (v16)
+  unifyDriver(p => /viskov|visikov/.test(norm((p.s || '') + ' ' + (p.id || ''))), {id: 'brun-viskovitsy', n: 'Brun', s: 'VISKOVITSY', createIfMissing: true});
+  unifyDriver(p => {
+    const sn = norm(p.s || '').trim(), fn = norm(p.n || '').trim(), idn = norm(p.id || '');
+    if (/berr?haus/.test(sn) && (!fn || fn.startsWith('t'))) return true;
+    if (/^(menaus|henaus|thohaus)$/.test(sn)) return true;
+    return /thomas[-_]?berr?haus|t[-_]?(menaus|henaus|thohaus)/.test(idn);
+  }, {id: 'thomas-berhaus', n: 'Thomas', s: 'BERHAUS', createIfMissing: true});
+  unifyDriver(p => /str?andsmoort/.test(norm((p.s || '') + ' ' + (p.id || ''))), {id: 'strandsmoort', n: 'Zenen', s: 'STRANDSMOORT', createIfMissing: false});
+  unifyDriver(p => /arr?quen[io]/.test(norm((p.s || '') + ' ' + (p.id || ''))), {id: 'arquenio', n: 'Fabio', s: 'ARQUENIO', createIfMissing: false});
+  unifyDriver(p => {
+    const sn = norm(p.s || '').replace(/\s+/g, ' ').trim(), fn = norm(p.n || '').trim(), idn = norm(p.id || '');
+    if (/(de\s+)?gr[ae]a?ss?f|de\s+grasse/.test(sn) && (!fn || fn.startsWith('t'))) return true;
+    return /de[-_]?gr[ae]a?ss?f|de[-_]?grasse|tjenders/.test(idn);
+  }, {id: 'de-graasf', n: 'Tjenders', s: 'DE GRAASF', nac: 'HOL', iso: 'nl', forceNac: true, createIfMissing: true});
+
+  // Helper para criar/unificar construtores preservando estatísticas completas
+  const unifyConstructor = (matchFn, canonical) => {
+    H.C ??= [];
+    const hits = H.C.filter(matchFn);
+    if (hits.length > 1) {
+      hits.sort((a, b) => (b._edited ? 1 : 0) - (a._edited ? 1 : 0) || ((b.v || 0) * 5 + (b.p || 0) * 2 + (b.tit?.length || 0) * 20) - ((a.v || 0) * 5 + (a.p || 0) * 2 + (a.tit?.length || 0) * 20) || (a.id === canonical.id ? -1 : 1));
+      const keep = hits[0];
+      for (let i = 1; i < hits.length; i++) {
+        const dup = hits[i];
+        // Se forem IDs distintos (ex: Porshe + Porsche, DAMS Renault + DAMS Ast.Martin), soma estatísticas
+        const sameId = keep.id === dup.id;
+        keep.v = sameId ? Math.max(keep.v || 0, dup.v || 0) : (keep.v || 0) + (dup.v || 0);
+        keep.p = sameId ? Math.max(keep.p || 0, dup.p || 0) : (keep.p || 0) + (dup.p || 0);
+        if (dup.pod) keep.pod = sameId ? Math.max(keep.pod || 0, dup.pod || 0) : (keep.pod || 0) + (dup.pod || 0);
+        if (dup.tit?.length) keep.tit = [...new Set([...(keep.tit || []), ...dup.tit])].sort((a, b) => a - b);
+        if (dup.vice?.length) keep.vice = [...new Set([...(keep.vice || []), ...dup.vice])].sort((a, b) => a - b);
+        if (!keep.nac && dup.nac) keep.nac = dup.nac;
+        if (!keep.iso && dup.iso) keep.iso = dup.iso;
+        if (!keep.sede && dup.sede) keep.sede = dup.sede;
+        if (!keep.cor && dup.cor) keep.cor = dup.cor;
+        if (!keep.logo && dup.logo) keep.logo = dup.logo;
+        if (!keep.camp && dup.camp) keep.camp = dup.camp;
+        if (dup.chassis?.length) keep.chassis = [...(keep.chassis || []), ...dup.chassis];
+        remapConstructorId(dup.id, keep.id);
+      }
+      const dropIds = new Set(hits.slice(1).map(x => x.id));
+      H.C = H.C.filter(c => !dropIds.has(c.id) || c === keep);
+      if (canonical.id && keep.id !== canonical.id && !H.C.some(c => c !== keep && c.id === canonical.id)) {
+        const oldId = keep.id;
+        keep.id = canonical.id;
+        remapConstructorId(oldId, canonical.id);
+      }
+      if (!keep._edited) {
+        keep.nome = fmtConsName(canonical.nome);
+        if (!keep.nac && canonical.nac) keep.nac = canonical.nac;
+        if (!keep.iso && canonical.iso) keep.iso = canonical.iso;
+        if (!keep.cor && canonical.cor) keep.cor = canonical.cor;
+        if (!keep.sede && canonical.sede) keep.sede = canonical.sede;
+      }
+    } else if (hits.length === 1) {
+      const keep = hits[0];
+      if (canonical.id && keep.id !== canonical.id && !H.C.some(c => c !== keep && c.id === canonical.id)) {
+        const oldId = keep.id;
+        keep.id = canonical.id;
+        remapConstructorId(oldId, canonical.id);
+      }
+      if (!keep._edited) {
+        keep.nome = fmtConsName(canonical.nome);
+        if (!keep.nac && canonical.nac) keep.nac = canonical.nac;
+        if (!keep.iso && canonical.iso) keep.iso = canonical.iso;
+        if (!keep.cor && canonical.cor) keep.cor = canonical.cor;
+        if (!keep.sede && canonical.sede) keep.sede = canonical.sede;
+      }
+    } else if (canonical.createIfMissing) {
+      H.C.push({id: canonical.id, nome: fmtConsName(canonical.nome), nac: canonical.nac || '', iso: canonical.iso || '', cor: canonical.cor || '#176AC7', sede: canonical.sede || '', v: 0, p: 0});
+    }
+  };
+
+  // Construtores adicionados/unificados/corrigidos (v16)
+  unifyConstructor(c => /^cooper$/.test(norm(c.nome || '').trim()) || norm(c.id || '') === 'cooper', {id: 'cooper', nome: 'COOPER', nac: 'GBR', iso: 'gb', cor: '#006A4E', sede: 'Surbiton, Reino Unido', createIfMissing: true});
+  unifyConstructor(c => /^kurtis[\s\-]?kraft$/.test(norm(c.nome || '').trim()) || /kurtis/.test(norm(c.id || '')), {id: 'kurtis-kraft', nome: 'KURTIS-KRAFT', nac: 'EUA', iso: 'us', cor: '#1D4ED8', sede: 'Glendale, Estados Unidos', createIfMissing: true});
+  unifyConstructor(c => /^porsh?e$|^porsche$/.test(norm(c.nome || '').trim()) || /^porsh?e$|^porsche$/.test(norm(c.id || '')), {id: 'porsche', nome: 'PORSCHE', nac: 'ALE', iso: 'de', cor: '#B91C1C', sede: 'Stuttgart, Alemanha', createIfMissing: true});
+  unifyConstructor(c => /^montreau(\s+porsh?e|\s+porsche)?$/.test(norm(c.nome || '').trim()) || /^montreau/.test(norm(c.id || '')), {id: 'montreau', nome: 'MONTREAU', nac: 'FRA', iso: 'fr', cor: '#2563EB', sede: 'França', createIfMissing: true});
+  unifyConstructor(c => /^ford(\s+cosworth)?$/.test(norm(c.nome || '').trim()) || /^ford$/.test(norm(c.id || '')), {id: 'ford', nome: 'FORD', nac: 'EUA', iso: 'us', cor: '#003478', sede: 'Dearborn, Estados Unidos', createIfMissing: true});
+  unifyConstructor(c => /^repco(\s+int\.?|\s+international)?$/.test(norm(c.nome || '').trim()) || /^repco/.test(norm(c.id || '')), {id: 'repco', nome: 'REPCO', nac: 'AUS', iso: 'au', cor: '#0F766E', sede: 'Austrália', createIfMissing: true});
+  unifyConstructor(c => /^dams(\s+.*)?$/.test(norm(c.nome || '').trim()) || /^dams/.test(norm(c.id || '')), {id: 'dams', nome: 'DAMS', nac: 'FRA', iso: 'fr', cor: '#0284C7', sede: 'Le Mans, França', createIfMissing: true});
+  unifyConstructor(c => /^jaguar(\s+toyota)?$/.test(norm(c.nome || '').trim()) || /^jaguar/.test(norm(c.id || '')), {id: 'jaguar', nome: 'JAGUAR', nac: 'GBR', iso: 'gb', cor: '#046A38', sede: 'Milton Keynes, Reino Unido', createIfMissing: true});
+  unifyConstructor(c => /^dallara(\s+arancia)?$/.test(norm(c.nome || '').trim()) || /^dallara/.test(norm(c.id || '')), {id: 'dallara', nome: 'DALLARA', nac: 'ITA', iso: 'it', cor: '#DC2626', sede: 'Parma, Itália', createIfMissing: true});
+  unifyConstructor(c => /^muller(\s+rt)?(\s+audi)?$/.test(norm(c.nome || '').trim()) || /^muller/.test(norm(c.id || '')), {id: 'muller', nome: 'MULLER', nac: 'ALE', iso: 'de', cor: '#374151', sede: 'Alemanha', createIfMissing: true});
+  unifyConstructor(c => /^tyrr?ell(\s+honda)?$/.test(norm(c.nome || '').trim()) || /^tyrr?ell/.test(norm(c.id || '')), {id: 'tyrrell', nome: 'TYRRELL', nac: 'GBR', iso: 'gb', cor: '#1E40AF', sede: 'Ockham, Reino Unido', createIfMissing: true});
+  unifyConstructor(c => /^cather?ham(\s+petr.*)?$/.test(norm(c.nome || '').trim()) || /^cather?ham/.test(norm(c.id || '')), {id: 'caterham', nome: 'CATERHAM', nac: 'GBR', iso: 'gb', cor: '#15803D', sede: 'Leafield, Reino Unido', createIfMissing: true});
+  unifyConstructor(c => /^modena(\s+arancia)?$/.test(norm(c.nome || '').trim()) || /^modena/.test(norm(c.id || '')), {id: 'modena', nome: 'MODENA', nac: 'ITA', iso: 'it', cor: '#EA580C', sede: 'Modena, Itália', createIfMissing: true});
+  unifyConstructor(c => /^steiermark(\s+.*)?$/.test(norm(c.nome || '').trim()) || /^steiermark/.test(norm(c.id || '')), {id: 'steiermark', nome: 'STEIERMARK', nac: 'AUT', iso: 'at', cor: '#047857', sede: 'Áustria', createIfMissing: true});
+  unifyConstructor(c => /^montverdi(\s+.*)?$/.test(norm(c.nome || '').trim()) || /^montverdi/.test(norm(c.id || '')), {id: 'montverdi', nome: 'MONTVERDI', nac: 'SUI', iso: 'ch', cor: '#991B1B', sede: 'Suíça', createIfMissing: true});
+  unifyConstructor(c => /^aston\s+(martin|motorsport)$/.test(norm(c.nome || '').trim()), {id: 'aston-martin', nome: 'ASTON MARTIN', nac: 'GBR', iso: 'gb', cor: '#006F62', createIfMissing: false});
+
+  // Padroniza TODOS os construtores em MAIÚSCULAS
+  for (const c of H.C || []) {
+    if (c.nome) c.nome = fmtConsName(c.nome);
+  }
+
+  // Unifica e padroniza TODOS os motores (Primeira letra maiúscula, demais minúsculas)
+  H.E ??= [];
+  const engByNorm = new Map();
+  const dedupE = [];
+  for (const e of H.E) {
+    e.nome = fmtEngName(e.nome || e.id);
+    const k = norm(e.nome);
+    if (engByNorm.has(k)) {
+      const keep = engByNorm.get(k);
+      keep.v = (keep.v || 0) + (e.v || 0);
+      keep.tit = [...new Set([...(keep.tit || []), ...(e.tit || [])])].sort((a, b) => a - b);
+      if (!keep.nac && e.nac) keep.nac = e.nac;
+      if (!keep.iso && e.iso) keep.iso = e.iso;
+      remapEngineId(e.id, keep.id);
+    } else {
+      const canonEid = k.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      if (canonEid && e.id !== canonEid) {
+        const oldEid = e.id;
+        e.id = canonEid;
+        remapEngineId(oldEid, canonEid);
+      }
+      engByNorm.set(k, e);
+      dedupE.push(e);
+    }
+  }
+  H.E = dedupE;
+  const ENSURE_ENGINES = [
+    {id: 'acer', nome: 'Acer', nac: 'TWN', iso: 'tw'},
+    {id: 'arancia', nome: 'Arancia', nac: 'ITA', iso: 'it'},
+    {id: 'aston-martin', nome: 'Aston Martin', nac: 'GBR', iso: 'gb'},
+    {id: 'audi', nome: 'Audi', nac: 'ALE', iso: 'de'},
+    {id: 'bmw', nome: 'Bmw', nac: 'ALE', iso: 'de'},
+    {id: 'brm', nome: 'Brm', nac: 'GBR', iso: 'gb'},
+    {id: 'cosworth', nome: 'Cosworth', nac: 'GBR', iso: 'gb'},
+    {id: 'ferrari', nome: 'Ferrari', nac: 'ITA', iso: 'it'},
+    {id: 'ford', nome: 'Ford', nac: 'EUA', iso: 'us'},
+    {id: 'honda', nome: 'Honda', nac: 'JAP', iso: 'jp'},
+    {id: 'lamborghini', nome: 'Lamborghini', nac: 'ITA', iso: 'it'},
+    {id: 'maserati', nome: 'Maserati', nac: 'ITA', iso: 'it'},
+    {id: 'mercedes', nome: 'Mercedes', nac: 'ALE', iso: 'de'},
+    {id: 'petronas', nome: 'Petronas', nac: 'MAL', iso: 'my'},
+    {id: 'peugeot', nome: 'Peugeot', nac: 'FRA', iso: 'fr'},
+    {id: 'porsche', nome: 'Porsche', nac: 'ALE', iso: 'de'},
+    {id: 'renault', nome: 'Renault', nac: 'FRA', iso: 'fr'},
+    {id: 'repco', nome: 'Repco', nac: 'AUS', iso: 'au'},
+    {id: 'tag', nome: 'Tag', nac: 'ALE', iso: 'de'},
+    {id: 'tag-heuer', nome: 'Tag Heuer', nac: 'SUI', iso: 'ch'},
+    {id: 'toyota', nome: 'Toyota', nac: 'JAP', iso: 'jp'}
+  ];
+  for (const ee of ENSURE_ENGINES) {
+    const k = norm(ee.nome);
+    if (!engByNorm.has(k)) {
+      const obj = {id: ee.id, nome: fmtEngName(ee.nome), nac: ee.nac, iso: ee.iso, v: 0, tit: []};
+      H.E.push(obj);
+      engByNorm.set(k, obj);
+    }
+  }
+  H.E.sort((a, b) => (b.v || 0) - (a.v || 0) || (b.tit?.length || 0) - (a.tit?.length || 0) || a.nome.localeCompare(b.nome, 'pt'));
+
 
   // Unifica qualquer duplicata de Bennoit FIGGULER (figguler / figuler / figguller / benoit-figguler) em 1 única ficha
   const isFigguler = p => {
@@ -225,8 +534,8 @@ function index(data) {
   X.eqToCid = {};
   for (const c of H.C) { X.eqToCid[norm(c.nome)] = c.id; X.eqToCid[norm(c.id)] = c.id; }
   X.cByLen = H.C.slice().sort((a, b) => b.nome.length - a.nome.length);
-  // Classificações finais completas de pilotos (pasta CLASSIFICAÇÕES — 35 temporadas, 691 registros)
-  const FULL_DRIVER_STANDINGS = {"1950":[[1,"T. SUZON","RENAULT",195],[2,"C. HILL","MASERATI",156],[3,"J. FARINA","MASERATI",148],[4,"A. IRRATI","ALFA ROMEO",140],[5,"C. MERREGERS","RENAULT",137],[6,"J. CAMPOS","BRM",129],[7,"A. ILLARD","FERRARI",109],[8,"D. AMADEUS","VANWALL",105],[9,"B. ERICSSON","VANWALL",100],[10,"M. OSTEN","FERRARI",89],[11,"S. BASSER","CLIMAX",82],[12,"M. ASJAVELO","ALFA ROMEO",72],[13,"P. BORDEAUX","BRM",71],[14,"P. CUTTON","COOPER",52],[15,"J. MCMILIAN","KURTIS-KRAFT",46],[16,"A. FRISIONE","COOPER",43],[17,"N. ENEYAMI","CLIMAX",41],[18,"T. MENAUS","MERCEDES",32],[19,"M. SILLER","MERCEDES",22],[20,"D. AFTON","KURTIS-KRAFT",20]],"1951":[[1,"T. SUZON","RENAULT",260],[2,"C. MERREGERS","RENAULT",240],[3,"C. HILL","MASERATI",205],[4,"J. FARINA","MASERATI",174],[5,"P. BORDEAUX","BRM",152],[6,"A. ILLARD","FERRARI",126],[7,"B. ERICSSON","VANWALL",125],[8,"H. STOMAN","ALFA ROMEO",115],[9,"F. MITJLAND","ALFA ROMEO",104],[10,"S. BASSER","CLIMAX",97],[11,"D. AMADEUS","VANWALL",92],[12,"A. IRRATI","FERRARI",87],[13,"J. MCMILIAN","KURTIS-KRAFT",76],[14,"J. CAMPOS","BRM",71],[15,"T. HENAUS","MERCEDES",65],[16,"M. SILLER","MERCEDES",60],[17,"C. VILLANI","CLIMAX",55],[18,"G. DERRICK","COOPER",45],[19,"V. CAUZZI","KURTIS-KRAFT",41],[20,"M. JORGE LANUS","COOPER",40]],"1952":[[1,"B. ERICSSON","MASERATI",190],[2,"A. TIMASI","MERCEDES",167],[3,"C. HILL","MASERATI",165],[4,"B. CONSTANÇA","VANWALL",162],[5,"H. STOMAN","ALFA ROMEO",148],[6,"C. MERREGERS","RENAULT",135],[7,"A. ILLARD","FERRARI",123],[8,"A. IRRATI","FERRARI",120],[9,"P. BORDEAUX","BRM",115],[10,"S. BASSER","CLIMAX",112],[11,"G. DERRICK","ASTON MARTIN",105],[12,"C. ASMARTH","BRM",103],[13,"O. GUNTHËR","VANWALL",100],[14,"F. MITJLAND","ALFA ROMEO",92],[15,"S. CONTRERAS","CLIMAX",86],[16,"D. HULME","ASTON MARTIN",86],[17,"T. SUZON","RENAULT",67],[18,"I. MARTINELLI","KURTIS-KRAFT",65],[19,"E. THOHAUS","MERCEDES",58],[20,"J. MCMILIAN","KURTIS-KRAFT",31]],"1953":[[1,"C. HILL","MASERATI",193],[2,"B. CONSTANÇA","MERCEDES",169],[3,"L. BERRHAUS","FERRARI",147],[4,"T. SUZON","RENAULT",144],[5,"S. CONTRERAS","VANWALL",144],[6,"C. ASMARTH","BRM",131],[7,"M. BORDOSSI","CLIMAX",125],[8,"C. MERREGERS","RENAULT",120],[9,"B. ERICSSON","MASERATI",108],[10,"S. BASSER","CLIMAX",107],[11,"D. HULME","ASTON MARTIN",105],[12,"S. VEHAM","KURTIS-KRAFT",101],[13,"A. TIMASI","MERCEDES",96],[14,"A. IRRATI","FERRARI",96],[15,"H. STOMAN","ALFA ROMEO",91],[16,"P. BORDEAUX","BRM",86],[17,"T. CAUCASI","ALFA ROMEO",83],[18,"G. DERRICK","ASTON MARTIN",79],[19,"O. GUNTHËR","VANWALL",71],[20,"I. MARTINELLI","KURTIS-KRAFT",34]],"1954":[[1,"Z. STRANDSMOORT","FERRARI",164],[2,"S. VEHAM","AFM",152],[3,"P. BORDEAUX","BRM",138],[4,"H. STOMAN","MATRA",135],[5,"B. ERICSSON","MASERATI",133],[6,"B. CONSTANÇA","MERCEDES",127],[7,"S. CONTRERAS","VANWALL",126],[8,"M. BORDOSSI","VANWALL",119],[9,"T. AMURO","CLIMAX",119],[10,"T. SUZON","RENAULT",114],[11,"D. HULME","ASTON MARTIN",109],[12,"S. BASSER","CLIMAX",105],[13,"L. BERRHAUS","RENAULT",104],[14,"A. IRRATI","FERRARI",101],[15,"J. REUNERS","MATRA",93],[16,"C. ASMARTH","BRM",91],[17,"C. HILL","MASERATI",83],[18,"O. GUNTHËR","AFM",78],[19,"G. DERRICK","ASTON MARTIN",72],[20,"A. TIMASI","MERCEDES",67]],"1955":[[1,"M. BORDOSSI","VANWALL",153],[2,"A. IRRATI","FERRARI",151],[3,"G. DERRICK","ASTON MARTIN",141],[4,"T. SUZON","RENAULT",132],[5,"C. HILL","MASERATI",128],[6,"B. CONSTANÇA","MERCEDES",123],[7,"O. GUNTHËR","AFM",123],[8,"S. VEHAM","AFM",120],[9,"A. TIMASI","MERCEDES",114],[10,"S. BASSER","CLIMAX",110],[11,"Z. STRANDSMOORT","FERRARI",106],[12,"P. BORDEAUX","RENAULT",103],[13,"C. ASMARTH","BRM",103],[14,"T. AMURO","CLIMAX",101],[15,"D. HULME","BRM",100],[16,"H. STOMAN","MATRA",93],[17,"J. REUNERS","MATRA",92],[18,"A. SAYN","ASTON MARTIN",85],[19,"S. CONTRERAS","VANWALL",78],[20,"B. ERICSSON","MASERATI",69]],"1956":[[1,"C. ASMARTH","BRM",152],[2,"L. CHIRON","VANWALL",149],[3,"C. HILL","MASERATI",145],[4,"A. IRRATI","FERRARI",136],[5,"J. ICXAN","MATRA",134],[6,"H. STOMAN","MATRA",127],[7,"S. VEHAM","AFM",127],[8,"A. UYAWAMA","TECHNISSAN",127],[9,"P. BORDEAUX","RENAULT",124],[10,"D. HULME","BRM",118],[11,"A. SAYN","ASTON MARTIN",113],[12,"T. AMURO","TECHNISSAN",113],[13,"P. SEIGGER","ASTON MARTIN",105],[14,"G. DERRICK","MERCEDES",104],[15,"B. CONSTANÇA","MERCEDES",92],[16,"S. CONTRERAS","VANWALL",86],[17,"Z. STANDSMOORT","FERRARI",76],[18,"B. ERICSSON","MASERATI",76],[19,"M. BORDOSSI","RENAULT",70],[20,"C. MERREGERS","AFM",56]],"1957":[[1,"D. HULME","BRM",191],[2,"B. ERICSSON","MASERATI",154],[3,"V. CAUZZI","VANWALL",138],[4,"S. VEHAM","AFM",136],[5,"T. AMURO","TECHNISSAN",131],[6,"M. BORDOSSI","RENAULT",125],[7,"C. MERREGERS","AFM",122],[8,"C. NAGANO","TECHNISSAN",118],[9,"L. CHIRON","FERRARI",115],[10,"J. ICXAN","MATRA",115],[11,"B. CONSTANÇA","MERCEDES",110],[12,"S. CONTRERAS","ASTON MARTIN",110],[13,"A. SAYN","ASTON MARTIN",104],[14,"H. STOMAN","MATRA",101],[15,"G. DERRICK","MERCEDES",95],[16,"E. STREIMAN","BRM",95],[17,"P. SEIGGER","MASERATI",81],[18,"P. BORDEAUX","RENAULT",69],[19,"Z. STANDSMOORT","FERRARI",65],[20,"D. SIMAN","VANWALL",55]],"1958":[[1,"P. BORDEAUX","LOTUS",151],[2,"S. CONTRERAS","ASTON MARTIN",147],[3,"J. ICXAN","MATRA",143],[4,"H. STOMAN","BRM",143],[5,"C. STEWART","VANWALL",137],[6,"B. ERICSSON","MASERATI",136],[7,"T. AMURO","TECHNISSAN",131],[8,"P. SEIGGER","MASERATI",120],[9,"M. BORDOSSI","LOTUS",120],[10,"L. CHIRON","FERRARI",118],[11,"C. NAGANO","TECHNISSAN",113],[12,"Z. STANDSMOORT","FERRARI",104],[13,"T. SUZON","MATRA",103],[14,"D. HULME","BRM",98],[15,"S. VEHAM","AFM",96],[16,"A. SAYN","ASTON MARTIN",90],[17,"F. ARRQUENIO","VANWALL",81],[18,"C. MERREGERS","AFM",81],[19,"V. CAUZZI","MERCEDES",66],[20,"B. CONSTANÇA","MERCEDES",52]],"1959":[[1,"A. SAYN","ASTON MARTIN",149],[2,"H. STOMAN","BRM",148],[3,"P. BORDEAUX","LOTUS",141],[4,"P. SEIGGER","MASERATI",139],[5,"J. ICXAN","AFM",139],[6,"Z. STRANDSMOORT","FERRARI",136],[7,"S. VEHAM","MATRA",134],[8,"C. STEWART","VANWALL",130],[9,"S. CONTRERAS","ASTON MARTIN",128],[10,"T. SUZON","MATRA",127],[11,"D. HULME","BRM",121],[12,"C. MERREGERS","AFM",104],[13,"V. CAUZZI","MERCEDES",97],[14,"B. CONSTANÇA","MERCEDES",95],[15,"F. ARRQUENO","VANWALL",91],[16,"M. BORDOSSI","LOTUS",82],[17,"B. ERICSSON","MASERATI",74],[18,"C. NAGANO","TECHNISSAN",74],[19,"L. CHIRON","FERRARI",62],[20,"T. AMURO","TECHNISSAN",59]],"1960":[[1,"P. BORDEAUX","LOTUS RENAULT",259],[2,"B. ERICSSON","ASTON MARTIN",256],[3,"B. CONSTANÇA","LACROIX FERRARI",183],[4,"Z. STRANDSMOORT","PORSHE",176],[5,"J. MULLER","LOLA MERCEDES",156],[6,"D. HULME","BRM FORD",154],[7,"S. CONTRERAS","ASTON MARTIN",147],[8,"J. ICXAN","AFM MERCEDES",127],[9,"C. STEWART","LOTUS RENAULT",119],[10,"H. STOMAN","BRM FORD",112],[11,"D. JONES","LOLA MERCEDES",84],[12,"S. VEHAM","MATRA RENAULT",83],[13,"L. CHIRON","FERRARI",82],[14,"F. THIMAS","FERRARI",81],[15,"T. DE BROOSK","PORSHE",79],[16,"A. SAYN","MATRA RENAULT",67],[17,"N. CHATTEÂU","VANWALL FORD",23],[18,"E. DE MILLOS","LACROIX FERRARI",22],[19,"M. CLIUCCI","VANWALL FORD",12],[20,"F. ARRQUENIO","AFM MERCEDES",8]],"1961":[[1,"P. BORDEAUX","LOTUS RENAULT",279],[2,"B. ERICSSON","ASTON MARTIN",244],[3,"Z. STRANDSMOORT","PORSHE",203],[4,"B. CONSTANÇA","LACROIX FERRARI",168],[5,"J. ICXAN","AFM MERCEDES",140],[6,"J. MÜLLER","LOLA MERCEDES",137],[7,"D. HULME","BRM FORD",128],[8,"H. STOMAN","BRM FORD",126],[9,"T. DE BROOSK","PORSHE",119],[10,"C. STEWART","LOTUS RENAULT",119],[11,"M. CENÇOIS","LOLA MERCEDES",111],[12,"S. CONTRERAS","ASTON MARTIN",105],[13,"B. VISIKOVTSY","FERRARI",82],[14,"E. SANTOS","FERRARI",65],[15,"R. SERVENOS","MONTREAU PORSHE",62],[16,"S. VEHAM","MATRA RENAULT",54],[17,"A. SAYN","MATRA RENAULT",37],[18,"S. ARNOUX","MONTREAU PORSHE",24],[19,"E. DE MILLOS","LACROIX FERRARI",22],[20,"F. THIMAS","AFM MERCEDES",10]],"1962":[[1,"B. ERICSSON","ASTON MARTIN",205],[2,"P. BORDEAUX","LOTUS RENAULT",197],[3,"J. MÜLLER","ASTON MARTIN",196],[4,"D. HULME","BRM RENAULT",182],[5,"Z. STRANDSMOORT","LOTUS RENAULT",175],[6,"B. CONSTANÇA","LACROIX FERRARI",139],[7,"C. AMANELI","LOLA MERCEDES",127],[8,"A. SAYN","LOLA MERCEDES",109],[9,"B. VISKOVTSKY","BRM RENAULT",102],[10,"J. ICXAN","AFM MERCEDES",99],[11,"H. TERMUNN","PORSHE",81],[12,"H. STOMAN","LACROIX FERRARI",77],[13,"S. CONTRERAS","MONTREAU PORSHE",57],[14,"E. SANTOS","FERRARI",55],[15,"T. DE BROOSK","AFM MERCEDES",55],[16,"G. MARTINI","FERRARI",55],[17,"N. KARI","PORSHE",31],[18,"S. ARNOUX","MATRA RENAULT",24],[19,"R. SERVENOS","MONTREAU PORSHE",23],[20,"N. ILLOT","MATRA RENAULT",18]],"1963":[[1,"Z.Strandsmoort","Lotus Renault",210],[2,"B.Ericsson","Aston Martin",208],[3,"J.Muller","Aston Martin",206],[4,"C.Amaneli","Lola Renault",180],[5,"P.Bordeaux","Lotus Renault",176],[6,"B.Constanca","Lacroix Renault",174],[7,"D.Hulme","BRM Renault",147],[8,"J.Icxan","AFM Porshe",137],[9,"A.Irrati","Ferrari",134],[10,"H.Termunn","Lola Renault",119],[11,"B.Viskovtsy","BRM Renault",99],[12,"H.Stoman","Lacroix Renault",83],[13,"P.Osttentort","Porshe",83],[14,"T.De Broosk","AFM Porshe",75],[15,"G.Martini","Ferrari",48],[16,"A.Marquez","Montreau Porshe",37],[17,"N.Kari","Porshe",35],[18,"S.Arnoux","Matra Renault",34],[19,"N.Illot","Matra Renault",30],[20,"D.Tompier","Montreau Porshe",15]],"1964":[[1,"C.Amaneli","Lola Renault",241],[2,"Z.Strandsmoort","Lotus Renault",203],[3,"B.Constanca","Lacroix Renault",203],[4,"B.Ericsson","Aston Martin",181],[5,"J.Muller","Aston Martin",160],[6,"P.Bordeaux","Lotus Renault",160],[7,"D.Hulme","BRM Renault",158],[8,"J.Icxan","AFM Porshe",153],[9,"P.Osttentort","Porshe",131],[10,"A.Sayn","Ferrari",103],[11,"H.Termunn","Lola Renault",102],[12,"B.Viskovtsy","BRM Renault",95],[13,"H.Stoman","Lacroix Renault",81],[14,"S.Nomme","Porshe",64],[15,"A.Marquez","AFM Porshe",63],[16,"G.Martini","Ferrari",38],[17,"S.Arnoux","Matra Renault",33],[18,"T.Hallen","Montreau Porshe",27],[19,"N.Shaffen","Montreau Porshe",23],[20,"A.Johansson","Matra Renault",11]],"1965":[[1,"B. CONSTANÇA","ASTON MARTIN",null],[2,"M. BORDOSSI","LOLA RENAULT",null],[3,"J. MÜLLER","ASTON MARTIN",null],[4,"C. AMANELI","LOLA RENAULT",null],[5,"P. BORDEAUX","LOTUS RENAULT",null],[6,"D. HULME","BRM RENAULT",null],[7,"Z. STRANDSMOORT","LOTUS RENAULT",null],[8,"H. STOMAN","LACROIX RENAULT",null],[9,"G. MARTINI","FERRARI",null],[10,"J. ICXAN","AFM PORSHE",null],[11,"A. SAYN","FERRARI",null],[12,"D. VANDSENT","MATRA RENAULT",null],[13,"A. MARQUEZ","AFM PORSHE",null],[14,"T. DE GRASSE","PORSHE",null],[15,"B. VISKOVTSY","BRM RENAULT",null],[16,"E. ITERUTTI","MONTREAU PORSHE",null],[17,"N. SHAFFEN","MONTREAU PORSHE",null],[18,"H. TERMUNN","LACROIX RENAULT",null],[19,"S. NOMME","PORSHE",null],[20,"A. JOHANSSON","MATRA RENAULT",null]],"1966":[[1,"B.Constanca","Aston Martin",226],[2,"M.Bordossi","Lola Renault",205],[3,"J.Muller","Aston Martin",202],[4,"J.Icxan","AFM Porshe",195],[5,"C.Amaneli","Lola Renault",187],[6,"D.Hulme","BRM Renault",181],[7,"Z.Strandsmoort","Lotus Renault",167],[8,"P.Bordeaux","Lotus Renault",136],[9,"F.Miham","Steiermark A.M",120],[10,"A.Sayn","Ferrari",98],[11,"A.Marquez","AFM Porshe",96],[12,"B.Viskovtsy","BRM Renault",81],[13,"E.Iterutti","Steiermark A.M",63],[14,"D.Vandsent","Matra Renault",59],[15,"H.Stoman","Lacroix Renault",57],[16,"G.Martini","Ferrari",44],[17,"H.Termunn","Lacroix Renault",39],[18,"T.de Grassf","Porshe",33],[19,"A.Johansson","Matra Renault",21],[20,"S.Nomme","Porshe",20]],"1967":[[1,"J.Muller","Aston Martin",240],[2,"F.Miham","Aston Martin",224],[3,"C.Amaneli","Lola Renault",217],[4,"M.Bordossi","Lola Renault",192],[5,"J.Icxan","Steiermark A.M",161],[6,"E.Itteruti","AFM Porshe",146],[7,"P.Bordeaux","Lotus Renault",135],[8,"D.Hulme","BRM Renault",134],[9,"Z.Strandsmoort","Lotus Renault",134],[10,"A.Sayn","Ferrari",131],[11,"R.Sfessen","Steiermark A.M",87],[12,"T.Pedrosa","Ford",80],[13,"B.Viskovtsy","BRM Renault",76],[14,"L.Edam","Ford",67],[15,"A.Marquez","AFM Porshe",63],[16,"H.Stoman","Lacroix Renault",49],[17,"G.Martini","Ferrari",41],[18,"T.de Grassf","Porshe",19],[19,"J.Surtees","Porshe",18],[20,"H.Termunn","Lacroix Renault",16]],"1993":[[1,"A.SOMMER","Lamborghini",408],[2,"M.ALBORETO","Lamborghini",382],[3,"M.DAMATTA","Williams Honda",318],[4,"Y.TSUNODA","Williams Honda",280],[5,"J.ASTEN","Aston Martin",264],[6,"M.AUTODIT","Mclaren Mercedes",237],[7,"M.SALBORSKO","Mclaren Mercedes",222],[8,"N.JANET","Aston Martin",191],[9,"D.CUNNINHAM","Ligier Renault",176],[10,"A.WURZ","Ferrari",174],[11,"M.MARCHETTI","Ferrari",158],[12,"M.WICKELHOCK","Ligier Renault",155],[13,"B.THOMPSON","Lotus Renault",148],[14,"B.FENNY","Lotus Renault",123],[15,"C.LUSTERO","Benetton Ferrari",111],[16,"I.STANON","Benetton Ferrari",91],[17,"Y.MIZONIZIS","Ford",44],[18,"I.COLEG","Ford",42],[19,"D.WENGER","DAMS Renault",27],[20,"K.ROBERTS","DAMS Renault",17]],"1994":[[1,"A.SOMMER","Lamborghini",394],[2,"M.ALBORETO","Lamborghini",350],[3,"J.ASTEN","Aston Martin",306],[4,"N.JANET","Aston Martin",299],[5,"D.CUNNINHAM","Ligier Renault",259],[6,"M.WICKELHOCK","Ligier Renault",222],[7,"Y.TSUNODA","Williams Honda",211],[8,"M.MARCHETTI","Ferrari",208],[9,"A.WURZ","Ferrari",184],[10,"M.SALBORSKO","Mclaren Mercedes",182],[11,"M.DAMATTA","Williams Honda",181],[12,"I.STANON","Benetton Ferrari",176],[13,"C.LUSTERO","Benetton Ferrari",162],[14,"M.AUTODIT","Mclaren Mercedes",162],[15,"Y.MIZONIZIS","DAMS Ast.Martin",54],[16,"D.WENGER","DAMS Ast.Martin",53],[17,"L.BAYOL","Sauber Cosworth",50],[18,"I.COLEG","Sauber Cosworth",49],[19,"K.ROBERTS","Repco Int.",35],[20,"F.SANTANNA","Repco Int.",31]],"1995":[[1,"A.SOMMER","Lamborghini",390],[2,"M.ALBORETO","Lamborghini",350],[3,"M.WICKELHOCK","Ligier Renault",333],[4,"D.CUNNINHAM","Ligier Renault",321],[5,"J.ASTEN","Aston Martin",275],[6,"N.JANET","Aston Martin",269],[7,"Y.TSUNODA","Williams Honda",215],[8,"M.DAMATTA","Williams Honda",186],[9,"I.STANON","Ferrari",180],[10,"C.LUSTERO","Benetton Ferrari",178],[11,"B.THOMPSON","Benetton Ferrari",174],[12,"M.MARCHETTI","Ferrari",166],[13,"M.AUTODIT","Mclaren Mercedes",128],[14,"S.WISLET","Mclaren Mercedes",122],[15,"D.WENGER","DAMS Ast.Martin",76],[16,"Y.MIZONIZIS","DAMS Ast.Martin",74],[17,"L.BAYOL","Sauber Cosworth",45],[18,"I.COLEG","Sauber Cosworth",38],[19,"F.SANTANNA","Repco Int.",29],[20,"K.ROBERTS","Repco Int.",19]],"1996":[[1,"M. WICKELHOCK","Ligier Renault",324],[2,"N. JANET","Aston Martin",320],[3,"J. ASTEN","Aston Martin",314],[4,"M. ALBORETO","Lamborghini",289],[5,"D. CUNNINHAM","Ligier Renault",287],[6,"A. SOMMER","Lamborghini",281],[7,"M. MARCHETTI","Ferrari",185],[8,"B. THOMPSON","Benetton Merced.",170],[9,"I. STANON","Ferrari",164],[10,"Y. TSUNODA","Williams Honda",163],[11,"L. HASBAUSER","Williams Honda",162],[12,"Y. MIZONIZIS","Benetton Merced.",144],[13,"C. LUSTERO","Mclaren A.Martin",128],[14,"S. WISLET","Mclaren A.Martin",113],[15,"M. SALBORSKO","DAMS A.Martin",92],[16,"D. WENGER","DAMS A.Martin",81],[17,"I. COLEG","Sauber Cosworth",46],[18,"L. BAYOL","Sauber Cosworth",33],[19,"F. SANTANNA","Repco Int.",26],[20,"K. ROBERTS","Repco Int.",23]],"1997":[[11,"Y. MIZONIZIS","Benetton Merced.",163],[12,"B. THOMPSON","Benetton Merced.",133],[13,"F. REJO","Mclaren A.Martin",102],[14,"C. LUSTERO","Mclaren A.Martin",94],[15,"D. WENGER","Sauber Cosworth",63],[16,"L. BAYOL","DAMS A.Martin",62],[17,"I. COLEG","Sauber Cosworth",57],[18,"M. SALBORSKO","DAMS A.Martin",46],[19,"C. ANDERSSON","Repco Int.",35],[20,"A. YOONG","Repco Int.",33]],"2012":[[1,"S.URRUTIA","Red Bull Renault",376],[2,"M.EMMIER","Red Bull Renault",365],[3,"I.FUJIMOTO","Toyota",353],[4,"D.VALSECCHI","Toyota",346],[5,"C.PIRONI","BMW Sauber",338],[6,"M.ARTURO","Peugeot",282],[7,"S.LAAKSONEN","BMW Sauber",279],[8,"O.AMBRUGES","Peugeot",266],[9,"C.HURNI","Mclaren Honda",181],[10,"A.FONTANA","Ferrari",157],[11,"C.WILLIAMS","Mclaren Honda",147],[12,"B.DI GRASSI","Force India Mercedes",147],[13,"A.DE CHAINGY","Ferrari",134],[14,"C.MENEZES","Renault",131],[15,"O.WATTSON","Renault",124],[16,"W.KOMARAKUL","Force India Mercedes",113],[17,"P.LAHM","Mercedes",107],[18,"D.HAUGER","Mercedes",68],[19,"N.KAASE","Williams Cosworth",59],[20,"D.SPIDELBERG","Williams Cosworth",41]],"2013":[[1,"S.URRUTIA","Red Bull Renault",406],[2,"I.FUJIMOTO","Toyota",404],[3,"D.SPIDELBERG","Red Bull Renault",386],[4,"D.VALSECCHI","Toyota",365],[5,"C.WILLIAMS","BMW Sauber",327],[6,"C.PIRONI","BMW Sauber",312],[7,"M..ARTURO","Peugeot",298],[8,"G.MARCHESE","Peugeot",274],[9,"O.WATTSON","Mclaren Mercedes",160],[10,"A.MINNORD","Mclaren Mercedes",148],[11,"A.FONTANA","Ferrari",141],[12,"S.LAAKSONEN","Ferrari",129],[13,"B.DI GRASSI","Force India Mercedes",103],[14,"C.MENEZES","Renault",93],[15,"P.OSENGHANI","Force India Mercedes",90],[16,"Z.MACKENZIE","Renault",89],[17,"P.LAHM","Mercedes",86],[18,"M.GOTZ","Mercedes",84],[19,"N.KAASE","Williams Cosworth",61],[20,"A.PETRUNIO","Williams Cosworth",58]],"2014":[[1,"D.VALSECCHI","Toyota",461],[2,"I.FUJIMOTO","Toyota",419],[3,"A.FONTANA","Ferrari",373],[4,"C.WILLIAMS","BMW Sauber",354],[5,"M.EMMIER","BMW Sauber",327],[6,"S.LAAKSONEN","Ferrari",325],[7,"A.MINNORD","Mclaren Mercedes",284],[8,"O.WATTSON","Mclaren Mercedes",274],[9,"A.PETRUNIO","Williams Cosworth",244],[10,"T.NAKAJIMA","Williams Cosworth",209],[11,"C.PIRONI","Mercedes",192],[12,"B.DI GRASSI","Force India Ferrari",139],[13,"P.OSENGHANI","Force India Ferrari",135],[14,"M.GOTZ","Mercedes",131],[15,"F.ALONSO","Renault",73],[16,"Z.MACKENZIE","Renault",72],[17,"G.MARCHESE","Peugeot",70],[18,"S.URRUTIA","Red Bull TAG Heuer",69],[19,"D.SPIDELBERG","Red Bull TAG Heuer",51],[20,"M.ARTURO","Peugeot",35]],"2015":[[1,"D.VALSECCHI","Toyota",462],[2,"I.FUJIMOTO","Toyota",414],[3,"A.FONTANA","Ferrari",407],[4,"S.LAAKSONEN","Ferrari",383],[5,"M.EMMIER","BMW Sauber",308],[6,"C.WILLIAMS","BMW Sauber",281],[7,"T.NAKAJIMA","Williams Cosworth",269],[8,"A.PETRUNIO","Williams Cosworth",240],[9,"A.MINNORD","Mclaren Mercedes",211],[10,"O.WATTSON","Mclaren Mercedes",197],[11,"C.PIRONI","Mercedes",154],[12,"T.PRENN","Force India Ferrari",152],[13,"P.OSENGHANI","Force India Ferrari",143],[14,"M.GOTZ","Mercedes",120],[15,"J.MIR","Toro Rosso TAG Heuer",116],[16,"D.RICCIARDO","Toro Rosso TAG Heuer",112],[17,"F.ALONSO","Renault",78],[18,"D.SPIDELBERG","Red Bull TAG Heuer",68],[19,"G.MARCHESE","Renault",66],[20,"S.URRUTIA","Red Bull TAG Heuer",56]],"2016":[[1,"D.VALSECCHI","Toyota",441],[2,"I.FUJIMOTO","Toyota",434],[3,"V.BOTTAS","Williams Mercedes",370],[4,"S.LAAKSONEN","Ferrari",360],[5,"T.NAKAJIMA","Williams Mercedes",333],[6,"A.FONTANA","Ferrari",320],[7,"F.ALONSO","Mclaren Mercedes",281],[8,"A.MINNORD","Mclaren Mercedes",275],[9,"P.OSENGHANI","Force India Ferrari",205],[10,"T.PRENN","Force India Ferrari",184],[11,"C.PIRONI","Mercedes",160],[12,"M.GOTZ","Mercedes",159],[13,"C.MELAISE","Renault",103],[14,"R.VAN LOTTER","Renault",100],[15,"M.ARTURO","Alfa Romeo Ferrari",94],[16,"D.RICCIARDO","Toro Rosso TAG Heuer",90],[17,"E.MELWAISSER","Alfa Romeo Ferrari",86],[18,"J.MIR","Toro Rosso TAG Heuer",83],[19,"M.EMMIER","Red Bull TAG Heuer",82],[20,"S.URRUTIA","Red Bull TAG Heuer",77]],"2017":[[1,"F.ALONSO","Mclaren Acer",464],[2,"A.MINNORD","Mclaren Acer",443],[3,"D.VALSECCHI","Toyota",327],[4,"V.BOTTAS","Toyota",317],[5,"K.RAIKKONEN","Renault",272],[6,"M.ARTURO","Ferrari",250],[7,"T.PRENN","Aston Martin",249],[8,"S.URRUTIA","Ferrari",231],[9,"R.VAN LOTTER","Aston Martin",197],[10,"C.MELAISE","Renault",195],[11,"A.PETRUNIO","Williams Mercedes",182],[12,"T.NAKAJIMA","Williams Mercedes",167],[13,"I.KORILEV","Toro Rosso Honda",161],[14,"P.OSENGHANI","Force India Ferrari",156],[15,"E.MELWAISSER","Alfa Romeo Ferrari",155],[16,"D.RICCIARDO","Red Bull Honda",154],[17,"J.MIR","Toro Rosso Honda",149],[18,"M.EMMIER","Red Bull Honda",143],[19,"P.LUTHER","Force India Ferrari",135],[20,"L.HIRRO","Alfa Romeo Ferrari",113]],"2018":[[1,"V.BOTTAS","Toyota",466],[2,"A.MINNORD","Mclaren Acer",441],[3,"F.ALONSO","Mclaren Acer",429],[4,"D.VALSECCHI","Toyota",343],[5,"K.RAIKKONEN","Renault",257],[6,"P.LUTHER","Racing Pnt. Mercedes",222],[7,"M.ARTURO","Ferrari",217],[8,"R.VAN LOTTER","Aston Martin",209],[9,"H.VERREJAS","Racing Pnt. Mercedes",209],[10,"M.EMMIER","Red Bull Honda",206],[11,"C.MELAISE","Aston Martin",202],[12,"B.FIGGULER","Renault",201],[13,"I.KORILEV","Toro Rosso Honda",197],[14,"A.PETRUNIO","Williams Mercedes",171],[15,"J.MIR","Toro Rosso Honda",164],[16,"S.URRUTIA","Ferrari",144],[17,"D.RICCIARDO","Red Bull Honda",124],[18,"T.PRENN","Williams Mercedes",122],[19,"L.HIRRO","Alfa Romeo Ferrari",74],[20,"E.MELWAISSER","Alfa Romeo Ferrari",62]],"2019":[[1,"F.ALONSO","Mclaren Acer",474],[2,"V.BOTTAS","Toyota",458],[3,"R.VAN LOTTER","Toyota",432],[4,"A.MINNORD","Mclaren Acer",395],[5,"M.EMMIER","Red Bull Honda",322],[6,"I.KORILEV","Red Bull Honda",294],[7,"K.RAIKKONEN","Renault",252],[8,"B.FIGGULER","Renault",241],[9,"P.LUTHER","Racing Pnt. Mercedes",180],[10,"D.VALSECCHI","Aston Martin",180],[11,"A.PETRUNIO","Williams Mercedes",166],[12,"H.VERREJAS","Racing Pnt. Mercedes",156],[13,"S.URRUTIA","Ferrari",146],[14,"T.PRENN","Williams Mercedes",140],[15,"C.MELAISE","Aston Martin",138],[16,"M.ARTURO","Ferrari",121],[17,"J.MIR","Toro Rosso Honda",120],[18,"A.MARSH","Toro Rosso Honda",118],[19,"L.HIRRO","Alfa Romeo Ferrari",77],[20,"E.MELWAISSER","Alfa Romeo Ferrari",50]],"2020":[[1,"Valtteri BOTTAS","TOYOTA",274],[2,"Rjns VAN LOTTER","TOYOTA",231],[3,"Kimi RAIKKONEN","RENAULT",167],[4,"Fernando ALONSO","MCLAREN Acer",151],[5,"Adam MINNORD","MCLAREN Acer",128],[6,"Bennoit FIGGULER","RENAULT",109],[7,"Markus EMMIER","RED BULL Honda",81],[8,"Martín ARTURO","FERRARI",69],[9,"Paul LUTHER","FERRARI",63],[10,"Thomas PRENN","WILLIAMS Toyota",41],[11,"Santiago URRUTIA","RACING POINT Renault",37],[12,"Calan MELAISE","ASTON MARTIN",32],[13,"Davide VALSECCHI","ASTON MARTIN",29],[14,"Hernán VERREJAS","RACING POINT Renault",28],[15,"Ian KORILEV","RED BULL Honda",25],[16,"Avedis DUVREYAT","ALFA ROMEO Ferrari",19],[17,"Sylen EKSEL","WILLIAMS Toyota",12],[18,"Sebastian VETTEL","TORO ROSSO Honda",10],[19,"Aaron MARSH","TORO ROSSO Honda",6],[20,"Pool Son HWONG","ALFA ROMEO Ferrari",3]],"2021":[[1,"Rjns VAN LOTTER","TOYOTA",285],[2,"Bennoit FIGULLER","RENAULT",257],[3,"Valtteri BOTTAS","TOYOTA",246],[4,"Markus EMMIER","RED BULL HONDA",212],[5,"Kimi RAIKKONEN","RENAULT",210],[6,"Ian KORILEV","RED BULL HONDA",172],[7,"Fernando ALONSO","MCLAREN ACER",110],[8,"Thomas PRENN","MCLAREN ACER",110],[9,"Martín ARTURO","FERRARI",73],[10,"Davide VALSECCHI","ASTON MARTIN",47],[11,"Paul LUTHER","FERRARI",39],[12,"Beene SAAMI","WILLIAMS TOYOTA",34],[13,"Angelo SARRÁN","TORO ROSSO HONDA",31],[14,"Calan MELAISE","ASTON MARTIN",27],[15,"Sebastian VETTEL","TORO ROSSO HONDA",19],[16,"Santiago URRUTIA","RACING POINT RENAULT",17],[17,"Hernán VERREJAS","RACING POINT RENAULT",16],[18,"Avedis DUVREYAT","ALFA ROMEO FERRARI",7],[19,"Sylen EKSEL","WILLIAMS TOYOTA",4],[20,"Pool Son HWONG","ALFA ROMEO FERRARI",3]],"2022":[[1,"Martín ARTURO","FERRARI",196],[2,"Ian KORILEV","RED BULL",185],[3,"Kimi RAIKKONEN","ALPINE",168],[4,"Davide VALSECCHI","ASTON MARTIN",165],[5,"Hugo LIMAZOS","RACING POINT",147],[6,"Rjns VAN LOTTER","TOYOTA",147],[7,"Avedis DUVREYAT","ASTON MARTIN",132],[8,"Sebastian VETTEL","RED BULL",124],[9,"Valtteri BOTTAS","TOYOTA",116],[10,"Paul LUTHER","FERRARI",111],[11,"Bennoit FIGGULER","ALPINE",85],[12,"Benlo SAAMI","WILLIAMS",77],[13,"Santiago URRUTIA","RACING POINT",74],[14,"Mauro SCHIAVINCHO","ALFA ROMEO",64],[15,"Calan MELAISE","WILLIAMS",56],[16,"Thomas PRENN","MCLAREN",45],[17,"Myris HEINZER","ALFA ROMEO",42],[18,"Hernán VERREJAS","RACING POINT",35],[19,"Allen STONES","ALPHA TAURI",26],[20,"Fernando ALONSO","MCLAREN",13],[21,"Angelo SARRAN","ALPHA TAURI",12]],"2023":[[1,"Fernando ALONSO","FERRARI",348],[2,"Martín ARTURO","FERRARI",320],[3,"Rjns VAN LOTTER","TOYOTA",219],[4,"Valtteri BOTTAS","TOYOTA",217],[5,"Max VERSTAPPEN","HAAS FERRARI",179],[6,"Miko KERTS","HAAS FERRARI",164],[7,"Calan MELAISE","WILLIAMS TOYOTA",142],[8,"Kimi RAIKKONEN","ALPINE RENAULT",133],[9,"Bennoit FIGGULER","ALPINE RENAULT",116],[10,"Benlo SAAMI","WILLIAMS TOYOTA",71],[11,"Thomas PRENN","MCLAREN RENAULT",54],[12,"Avedis DUVREYAT","ASTON MARTIN",37],[13,"Paul JOEBBES","MCLAREN RENAULT",37],[14,"Ian KORILEV","RED BULL HONDA",26],[15,"Sebastian VETTEL","RED BULL HONDA",21],[16,"Angelo SARRAN","ALPHATAURI HONDA",18],[17,"Mauro SCHIAVINCHO","ALFA ROMEO FERRARI",10],[18,"Davide VALSECCHI","ASTON MARTIN",5],[19,"Myris HEINZER","ALFA ROMEO FERRARI",4],[20,"Allen STONES","ALPHATAURI HONDA",0]]};
+  // Classificações finais completas de pilotos (pasta CLASSIFICAÇÕES — 69 temporadas, 1.371 registros)
+  const FULL_DRIVER_STANDINGS = {"1950":[[1,"T. SUZON","RENAULT",195],[2,"C. HILL","MASERATI",156],[3,"J. FARINA","MASERATI",148],[4,"A. IRRATI","ALFA ROMEO",140],[5,"C. MERREGERS","RENAULT",137],[6,"J. CAMPOS","BRM",129],[7,"A. ILLARD","FERRARI",109],[8,"D. AMADEUS","VANWALL",105],[9,"B. ERICSSON","VANWALL",100],[10,"M. OSTEN","FERRARI",89],[11,"S. BASSER","CLIMAX",82],[12,"M. ASJAVELO","ALFA ROMEO",72],[13,"P. BORDEAUX","BRM",71],[14,"P. CUTTON","COOPER",52],[15,"J. MCMILIAN","KURTIS-KRAFT",46],[16,"A. FRISIONE","COOPER",43],[17,"N. ENEYAMI","CLIMAX",41],[18,"T. BERHAUS","MERCEDES",32],[19,"M. SILLER","MERCEDES",22],[20,"D. AFTON","KURTIS-KRAFT",20]],"1951":[[1,"T. SUZON","RENAULT",260],[2,"C. MERREGERS","RENAULT",240],[3,"C. HILL","MASERATI",205],[4,"J. FARINA","MASERATI",174],[5,"P. BORDEAUX","BRM",152],[6,"A. ILLARD","FERRARI",126],[7,"B. ERICSSON","VANWALL",125],[8,"H. STOMAN","ALFA ROMEO",115],[9,"F. MITJLAND","ALFA ROMEO",104],[10,"S. BASSER","CLIMAX",97],[11,"D. AMADEUS","VANWALL",92],[12,"A. IRRATI","FERRARI",87],[13,"J. MCMILIAN","KURTIS-KRAFT",76],[14,"J. CAMPOS","BRM",71],[15,"T. BERHAUS","MERCEDES",65],[16,"M. SILLER","MERCEDES",60],[17,"C. VILLANI","CLIMAX",55],[18,"G. DERRICK","COOPER",45],[19,"V. CAUZZI","KURTIS-KRAFT",41],[20,"M. JORGE LANUS","COOPER",40]],"1952":[[1,"B. ERICSSON","MASERATI",190],[2,"A. TIMASI","MERCEDES",167],[3,"C. HILL","MASERATI",165],[4,"B. CONSTANÇA","VANWALL",162],[5,"H. STOMAN","ALFA ROMEO",148],[6,"C. MERREGERS","RENAULT",135],[7,"A. ILLARD","FERRARI",123],[8,"A. IRRATI","FERRARI",120],[9,"P. BORDEAUX","BRM",115],[10,"S. BASSER","CLIMAX",112],[11,"G. DERRICK","ASTON MARTIN",105],[12,"C. ASMARTH","BRM",103],[13,"O. GUNTHËR","VANWALL",100],[14,"F. MITJLAND","ALFA ROMEO",92],[15,"S. CONTRERAS","CLIMAX",86],[16,"D. HULME","ASTON MARTIN",86],[17,"T. SUZON","RENAULT",67],[18,"I. MARTINELLI","KURTIS-KRAFT",65],[19,"T. BERHAUS","MERCEDES",58],[20,"J. MCMILIAN","KURTIS-KRAFT",31]],"1953":[[1,"C. HILL","MASERATI",193],[2,"B. CONSTANÇA","MERCEDES",169],[3,"L. BERRHAUS","FERRARI",147],[4,"T. SUZON","RENAULT",144],[5,"S. CONTRERAS","VANWALL",144],[6,"C. ASMARTH","BRM",131],[7,"M. BORDOSSI","CLIMAX",125],[8,"C. MERREGERS","RENAULT",120],[9,"B. ERICSSON","MASERATI",108],[10,"S. BASSER","CLIMAX",107],[11,"D. HULME","ASTON MARTIN",105],[12,"S. VEHAM","KURTIS-KRAFT",101],[13,"A. TIMASI","MERCEDES",96],[14,"A. IRRATI","FERRARI",96],[15,"H. STOMAN","ALFA ROMEO",91],[16,"P. BORDEAUX","BRM",86],[17,"T. CAUCASI","ALFA ROMEO",83],[18,"G. DERRICK","ASTON MARTIN",79],[19,"O. GUNTHËR","VANWALL",71],[20,"I. MARTINELLI","KURTIS-KRAFT",34]],"1954":[[1,"Z. STRANDSMOORT","FERRARI",164],[2,"S. VEHAM","AFM",152],[3,"P. BORDEAUX","BRM",138],[4,"H. STOMAN","MATRA",135],[5,"B. ERICSSON","MASERATI",133],[6,"B. CONSTANÇA","MERCEDES",127],[7,"S. CONTRERAS","VANWALL",126],[8,"M. BORDOSSI","VANWALL",119],[9,"T. AMURO","CLIMAX",119],[10,"T. SUZON","RENAULT",114],[11,"D. HULME","ASTON MARTIN",109],[12,"S. BASSER","CLIMAX",105],[13,"L. BERRHAUS","RENAULT",104],[14,"A. IRRATI","FERRARI",101],[15,"J. REUNERS","MATRA",93],[16,"C. ASMARTH","BRM",91],[17,"C. HILL","MASERATI",83],[18,"O. GUNTHËR","AFM",78],[19,"G. DERRICK","ASTON MARTIN",72],[20,"A. TIMASI","MERCEDES",67]],"1955":[[1,"M. BORDOSSI","VANWALL",153],[2,"A. IRRATI","FERRARI",151],[3,"G. DERRICK","ASTON MARTIN",141],[4,"T. SUZON","RENAULT",132],[5,"C. HILL","MASERATI",128],[6,"B. CONSTANÇA","MERCEDES",123],[7,"O. GUNTHËR","AFM",123],[8,"S. VEHAM","AFM",120],[9,"A. TIMASI","MERCEDES",114],[10,"S. BASSER","CLIMAX",110],[11,"Z. STRANDSMOORT","FERRARI",106],[12,"P. BORDEAUX","RENAULT",103],[13,"C. ASMARTH","BRM",103],[14,"T. AMURO","CLIMAX",101],[15,"D. HULME","BRM",100],[16,"H. STOMAN","MATRA",93],[17,"J. REUNERS","MATRA",92],[18,"A. SAYN","ASTON MARTIN",85],[19,"S. CONTRERAS","VANWALL",78],[20,"B. ERICSSON","MASERATI",69]],"1956":[[1,"C. ASMARTH","BRM",152],[2,"L. CHIRON","VANWALL",149],[3,"C. HILL","MASERATI",145],[4,"A. IRRATI","FERRARI",136],[5,"J. ICXAN","MATRA",134],[6,"H. STOMAN","MATRA",127],[7,"S. VEHAM","AFM",127],[8,"A. UYAWAMA","TECHNISSAN",127],[9,"P. BORDEAUX","RENAULT",124],[10,"D. HULME","BRM",118],[11,"A. SAYN","ASTON MARTIN",113],[12,"T. AMURO","TECHNISSAN",113],[13,"P. SEIGGER","ASTON MARTIN",105],[14,"G. DERRICK","MERCEDES",104],[15,"B. CONSTANÇA","MERCEDES",92],[16,"S. CONTRERAS","VANWALL",86],[17,"Z. STRANDSMOORT","FERRARI",76],[18,"B. ERICSSON","MASERATI",76],[19,"M. BORDOSSI","RENAULT",70],[20,"C. MERREGERS","AFM",56]],"1957":[[1,"D. HULME","BRM",191],[2,"B. ERICSSON","MASERATI",154],[3,"V. CAUZZI","VANWALL",138],[4,"S. VEHAM","AFM",136],[5,"T. AMURO","TECHNISSAN",131],[6,"M. BORDOSSI","RENAULT",125],[7,"C. MERREGERS","AFM",122],[8,"C. NAGANO","TECHNISSAN",118],[9,"L. CHIRON","FERRARI",115],[10,"J. ICXAN","MATRA",115],[11,"B. CONSTANÇA","MERCEDES",110],[12,"S. CONTRERAS","ASTON MARTIN",110],[13,"A. SAYN","ASTON MARTIN",104],[14,"H. STOMAN","MATRA",101],[15,"G. DERRICK","MERCEDES",95],[16,"E. STREIMAN","BRM",95],[17,"P. SEIGGER","MASERATI",81],[18,"P. BORDEAUX","RENAULT",69],[19,"Z. STRANDSMOORT","FERRARI",65],[20,"D. SIMAN","VANWALL",55]],"1958":[[1,"P. BORDEAUX","LOTUS",151],[2,"S. CONTRERAS","ASTON MARTIN",147],[3,"J. ICXAN","MATRA",143],[4,"H. STOMAN","BRM",143],[5,"C. STEWART","VANWALL",137],[6,"B. ERICSSON","MASERATI",136],[7,"T. AMURO","TECHNISSAN",131],[8,"P. SEIGGER","MASERATI",120],[9,"M. BORDOSSI","LOTUS",120],[10,"L. CHIRON","FERRARI",118],[11,"C. NAGANO","TECHNISSAN",113],[12,"Z. STRANDSMOORT","FERRARI",104],[13,"T. SUZON","MATRA",103],[14,"D. HULME","BRM",98],[15,"S. VEHAM","AFM",96],[16,"A. SAYN","ASTON MARTIN",90],[17,"F. ARQUENIO","VANWALL",81],[18,"C. MERREGERS","AFM",81],[19,"V. CAUZZI","MERCEDES",66],[20,"B. CONSTANÇA","MERCEDES",52]],"1959":[[1,"A. SAYN","ASTON MARTIN",149],[2,"H. STOMAN","BRM",148],[3,"P. BORDEAUX","LOTUS",141],[4,"P. SEIGGER","MASERATI",139],[5,"J. ICXAN","AFM",139],[6,"Z. STRANDSMOORT","FERRARI",136],[7,"S. VEHAM","MATRA",134],[8,"C. STEWART","VANWALL",130],[9,"S. CONTRERAS","ASTON MARTIN",128],[10,"T. SUZON","MATRA",127],[11,"D. HULME","BRM",121],[12,"C. MERREGERS","AFM",104],[13,"V. CAUZZI","MERCEDES",97],[14,"B. CONSTANÇA","MERCEDES",95],[15,"F. ARQUENIO","VANWALL",91],[16,"M. BORDOSSI","LOTUS",82],[17,"B. ERICSSON","MASERATI",74],[18,"C. NAGANO","TECHNISSAN",74],[19,"L. CHIRON","FERRARI",62],[20,"T. AMURO","TECHNISSAN",59]],"1960":[[1,"P. BORDEAUX","LOTUS Renault",259],[2,"B. ERICSSON","ASTON MARTIN",256],[3,"B. CONSTANÇA","LACROIX Ferrari",183],[4,"Z. STRANDSMOORT","PORSCHE",176],[5,"J. MULLER","LOLA Mercedes",156],[6,"D. HULME","BRM Ford",154],[7,"S. CONTRERAS","ASTON MARTIN",147],[8,"J. ICXAN","AFM Mercedes",127],[9,"C. STEWART","LOTUS Renault",119],[10,"H. STOMAN","BRM Ford",112],[11,"D. JONES","LOLA Mercedes",84],[12,"S. VEHAM","MATRA Renault",83],[13,"L. CHIRON","FERRARI",82],[14,"F. THIMAS","FERRARI",81],[15,"T. DE BROOSK","PORSCHE",79],[16,"A. SAYN","MATRA Renault",67],[17,"N. CHATTEÂU","VANWALL Ford",23],[18,"E. DE MILLOS","LACROIX Ferrari",22],[19,"M. CLIUCCI","VANWALL Ford",12],[20,"F. ARQUENIO","AFM Mercedes",8]],"1961":[[1,"P. BORDEAUX","LOTUS Renault",279],[2,"B. ERICSSON","ASTON MARTIN",244],[3,"Z. STRANDSMOORT","PORSCHE",203],[4,"B. CONSTANÇA","LACROIX Ferrari",168],[5,"J. ICXAN","AFM Mercedes",140],[6,"J. MÜLLER","LOLA Mercedes",137],[7,"D. HULME","BRM Ford",128],[8,"H. STOMAN","BRM Ford",126],[9,"T. DE BROOSK","PORSCHE",119],[10,"C. STEWART","LOTUS Renault",119],[11,"M. CENÇOIS","LOLA Mercedes",111],[12,"S. CONTRERAS","ASTON MARTIN",105],[13,"B. VISKOVITSY","FERRARI",82],[14,"E. SANTOS","FERRARI",65],[15,"R. SERVENOS","MONTREAU Porsche",62],[16,"S. VEHAM","MATRA Renault",54],[17,"A. SAYN","MATRA Renault",37],[18,"S. ARNOUX","MONTREAU Porsche",24],[19,"E. DE MILLOS","LACROIX Ferrari",22],[20,"F. THIMAS","AFM Mercedes",10]],"1962":[[1,"B. ERICSSON","ASTON MARTIN",205],[2,"P. BORDEAUX","LOTUS Renault",197],[3,"J. MÜLLER","ASTON MARTIN",196],[4,"D. HULME","BRM Renault",182],[5,"Z. STRANDSMOORT","LOTUS Renault",175],[6,"B. CONSTANÇA","LACROIX Ferrari",139],[7,"C. AMANELI","LOLA Mercedes",127],[8,"A. SAYN","LOLA Mercedes",109],[9,"B. VISKOVITSY","BRM Renault",102],[10,"J. ICXAN","AFM Mercedes",99],[11,"H. TERMUNN","PORSCHE",81],[12,"H. STOMAN","LACROIX Ferrari",77],[13,"S. CONTRERAS","MONTREAU Porsche",57],[14,"E. SANTOS","FERRARI",55],[15,"T. DE BROOSK","AFM Mercedes",55],[16,"G. MARTINI","FERRARI",55],[17,"N. KARI","PORSCHE",31],[18,"S. ARNOUX","MATRA Renault",24],[19,"R. SERVENOS","MONTREAU Porsche",23],[20,"N. ILLOT","MATRA Renault",18]],"1963":[[1,"Z. STRANDSMOORT","LOTUS Renault",210],[2,"B.Ericsson","ASTON MARTIN",208],[3,"J.Muller","ASTON MARTIN",206],[4,"C.Amaneli","LOLA Renault",180],[5,"P.Bordeaux","LOTUS Renault",176],[6,"B.Constanca","LACROIX Renault",174],[7,"D.Hulme","BRM Renault",147],[8,"J.Icxan","AFM Porsche",137],[9,"A.Irrati","FERRARI",134],[10,"H.Termunn","LOLA Renault",119],[11,"B. VISKOVITSY","BRM Renault",99],[12,"H.Stoman","LACROIX Renault",83],[13,"P.Osttentort","PORSCHE",83],[14,"T.De Broosk","AFM Porsche",75],[15,"G.Martini","FERRARI",48],[16,"A.Marquez","MONTREAU Porsche",37],[17,"N.Kari","PORSCHE",35],[18,"S.Arnoux","MATRA Renault",34],[19,"N.Illot","MATRA Renault",30],[20,"D.Tompier","MONTREAU Porsche",15]],"1964":[[1,"C.Amaneli","LOLA Renault",241],[2,"Z. STRANDSMOORT","LOTUS Renault",203],[3,"B.Constanca","LACROIX Renault",203],[4,"B.Ericsson","ASTON MARTIN",181],[5,"J.Muller","ASTON MARTIN",160],[6,"P.Bordeaux","LOTUS Renault",160],[7,"D.Hulme","BRM Renault",158],[8,"J.Icxan","AFM Porsche",153],[9,"P.Osttentort","PORSCHE",131],[10,"A.Sayn","FERRARI",103],[11,"H.Termunn","LOLA Renault",102],[12,"B. VISKOVITSY","BRM Renault",95],[13,"H.Stoman","LACROIX Renault",81],[14,"S.Nomme","PORSCHE",64],[15,"A.Marquez","AFM Porsche",63],[16,"G.Martini","FERRARI",38],[17,"S.Arnoux","MATRA Renault",33],[18,"T.Hallen","MONTREAU Porsche",27],[19,"N.Shaffen","MONTREAU Porsche",23],[20,"A.Johansson","MATRA Renault",11]],"1965":[[1,"B. CONSTANÇA","ASTON MARTIN",null],[2,"M. BORDOSSI","LOLA Renault",null],[3,"J. MÜLLER","ASTON MARTIN",null],[4,"C. AMANELI","LOLA Renault",null],[5,"P. BORDEAUX","LOTUS Renault",null],[6,"D. HULME","BRM Renault",null],[7,"Z. STRANDSMOORT","LOTUS Renault",null],[8,"H. STOMAN","LACROIX Renault",null],[9,"G. MARTINI","FERRARI",null],[10,"J. ICXAN","AFM Porsche",null],[11,"A. SAYN","FERRARI",null],[12,"D. VANDSENT","MATRA Renault",null],[13,"A. MARQUEZ","AFM Porsche",null],[14,"T. DE GRAASF","PORSCHE",null],[15,"B. VISKOVITSY","BRM Renault",null],[16,"E. ITERUTTI","MONTREAU Porsche",null],[17,"N. SHAFFEN","MONTREAU Porsche",null],[18,"H. TERMUNN","LACROIX Renault",null],[19,"S. NOMME","PORSCHE",null],[20,"A. JOHANSSON","MATRA Renault",null]],"1966":[[1,"B.Constanca","ASTON MARTIN",226],[2,"M.Bordossi","LOLA Renault",205],[3,"J.Muller","ASTON MARTIN",202],[4,"J.Icxan","AFM Porsche",195],[5,"C.Amaneli","LOLA Renault",187],[6,"D.Hulme","BRM Renault",181],[7,"Z. STRANDSMOORT","LOTUS Renault",167],[8,"P.Bordeaux","LOTUS Renault",136],[9,"F.Miham","STEIERMARK Aston Martin",120],[10,"A.Sayn","FERRARI",98],[11,"A.Marquez","AFM Porsche",96],[12,"B. VISKOVITSY","BRM Renault",81],[13,"E.Iterutti","STEIERMARK Aston Martin",63],[14,"D.Vandsent","MATRA Renault",59],[15,"H.Stoman","LACROIX Renault",57],[16,"G.Martini","FERRARI",44],[17,"H.Termunn","LACROIX Renault",39],[18,"T. DE GRAASF","PORSCHE",33],[19,"A.Johansson","MATRA Renault",21],[20,"S.Nomme","PORSCHE",20]],"1967":[[1,"J.Muller","ASTON MARTIN",240],[2,"F.Miham","ASTON MARTIN",224],[3,"C.Amaneli","LOLA Renault",217],[4,"M.Bordossi","LOLA Renault",192],[5,"J.Icxan","STEIERMARK Aston Martin",161],[6,"E.Itteruti","AFM Porsche",146],[7,"P.Bordeaux","LOTUS Renault",135],[8,"D.Hulme","BRM Renault",134],[9,"Z. STRANDSMOORT","LOTUS Renault",134],[10,"A.Sayn","FERRARI",131],[11,"R.Sfessen","STEIERMARK Aston Martin",87],[12,"T.Pedrosa","FORD",80],[13,"B. VISKOVITSY","BRM Renault",76],[14,"L.Edam","FORD",67],[15,"A.Marquez","AFM Porsche",63],[16,"H.Stoman","LACROIX Renault",49],[17,"G.Martini","FERRARI",41],[18,"T. DE GRAASF","PORSCHE",19],[19,"J.Surtees","PORSCHE",18],[20,"H.Termunn","LACROIX Renault",16]],"1968":[[1,"M.Bordossi","LOLA Renault",264],[2,"J.Muller","ASTON MARTIN",236],[3,"C.Amaneli","LOLA Renault",222],[4,"J.Icxan","STEIERMARK Aston Martin",198],[5,"F.Miham","ASTON MARTIN",192],[6,"A.Sayn","FERRARI",136],[7,"Z. STRANDSMOORT","LOTUS Renault",134],[8,"D.Hulme","BRM Renault",125],[9,"P.Bordeaux","LOTUS Renault",115],[10,"G.Martini","FERRARI",104],[11,"R.Sfessen","STEIERMARK Aston Martin",98],[12,"G.Naneli","BRM Renault",86],[13,"A.Marquez","MCLAREN Ford",67],[14,"T. DE GRAASF","PORSCHE",56],[15,"T.Pedrosa","FORD",54],[16,"O.Avignon","LACROIX Renault",48],[17,"L.Edam","FORD",33],[18,"C.Von Trips","LACROIX Renault",26],[19,"M.Coostwood","MCLAREN Ford",18],[20,"J.Surtees","PORSCHE",18]],"1969":[[1,"J.Muller","ASTON MARTIN",244],[2,"M.Bordossi","LOLA Renault",243],[3,"C.Amaneli","LOLA Renault",223],[4,"F.Miham","ASTON MARTIN",211],[5,"J.Icxan","STEIERMARK Aston Martin",182],[6,"P.Bordeaux","LOTUS Renault",135],[7,"Z. STRANDSMOORT","LOTUS Renault",124],[8,"A.Marquez","BRM Renault",116],[9,"R.Sfessen","STEIERMARK Aston Martin",113],[10,"G.Martini","FERRARI",112],[11,"A.Sayn","FERRARI",111],[12,"G.Naneli","BRM Renault",86],[13,"T.Pedrosa","LACROIX Renault",81],[14,"P.Martinez","MCLAREN Ford",60],[15,"L.Edam","FORD",54],[16,"C.Von Trips","LACROIX Renault",51],[17,"J.Surtees","PORSCHE",23],[18,"M.Sato","FORD",22],[19,"M.Coostwood","MCLAREN Ford",21],[20,"O.Avignon","PORSCHE",18]],"1970":[[1,"J.Muller","ASTON MARTIN",294],[2,"C.Amaneli","LOLA Renault",272],[3,"J.Icxan","STEIERMARK Aston Martin",261],[4,"F.Miham","ASTON MARTIN",220],[5,"A.Marquez","LOLA Renault",207],[6,"G.Naneli","FERRARI",206],[7,"D.Sannen","FERRARI",200],[8,"J.Lehto","LOTUS Renault",161],[9,"R.Sfessen","STEIERMARK Aston Martin",136],[10,"D.Brabham","LOTUS Renault",106],[11,"S.Ferrucci","HONDA",106],[12,"A.Shockter","MCLAREN Brm",103],[13,"P.Martinez","MCLAREN Brm",92],[14,"P.Wolff","TYRRELL",69],[15,"L.Edam","FORD",67],[16,"M.Sato","HONDA",61],[17,"T.Pedrosa","TYRRELL",39],[18,"T.Nieleham","FORD",28],[19,"O.Avignon","PORSCHE",26],[20,"T. DE GRAASF","PORSCHE",22]],"1971":[[1,"J.Muller","ASTON MARTIN",282],[2,"J.Icxan","STEIERMARK Aston Martin",272],[3,"F.Miham","ASTON MARTIN",249],[4,"C.Amaneli","LOLA Renault",239],[5,"T.Osttone","STEIERMARK Aston Martin",234],[6,"D.Sannen","FERRARI",215],[7,"G.Naneli","FERRARI",188],[8,"A.Marquez","LOLA Renault",143],[9,"S.Ferrucci","HONDA",124],[10,"J.Lehto","LOTUS Renault",112],[11,"L.Edam","FORD",106],[12,"D.Brabham","LOTUS Renault",101],[13,"A.Shockter","MCLAREN Brm",87],[14,"P.Wolff","TYRRELL Honda",81],[15,"M.Sato","HONDA",56],[16,"E.Norderic","MCLAREN Brm",55],[17,"S.Towelck","PORSCHE",53],[18,"T.Pedrosa","TYRRELL Honda",36],[19,"T.Nieleham","FORD",29],[20,"T. DE GRAASF","PORSCHE",14]],"1972":[[1,"J.Muller","ASTON MARTIN",327],[2,"F.Miham","ASTON MARTIN",256],[3,"C.Amaneli","LOLA Renault",244],[4,"D.Sannen","FERRARI",216],[5,"G.Naneli","FERRARI",206],[6,"A.Shockter","STEIERMARK Aston Martin",187],[7,"T.Osttone","STEIERMARK Aston Martin",165],[8,"A.Marquez","LOLA Renault",144],[9,"G.Totti","MCLAREN Brm",135],[10,"S.Ferrucci","HONDA",131],[11,"E.Norderic","MCLAREN Brm",112],[12,"M.Costwood","TYRRELL Honda",87],[13,"M.Sato","HONDA",85],[14,"J.Lehto","LOTUS Renault",77],[15,"S.Nagakki","PORSCHE",73],[16,"P.Wolff","TYRRELL Honda",72],[17,"L.Edam","FORD",61],[18,"S.Towelck","PORSCHE",55],[19,"D.Brabham","LOTUS Renault",40],[20,"T.Nieleham","FORD",3]],"1973":[[1,"J.Muller","ASTON MARTIN",288],[2,"D.Sannen","FERRARI",249],[3,"F.Miham","ASTON MARTIN",244],[4,"C.Amaneli","LOLA Renault",217],[5,"T.Osttone","STEIERMARK Aston Martin",202],[6,"G.Naneli","FERRARI",198],[7,"G.Totti","MCLAREN Brm",165],[8,"A.Shockter","STEIERMARK Aston Martin",155],[9,"S.Ferrucci","HONDA",149],[10,"A.Marquez","LOLA Renault",139],[11,"M.Sato","HONDA",122],[12,"E.Norderic","MCLAREN Brm",103],[13,"P.Wolff","TYRRELL Honda",102],[14,"M.Costwood","TYRRELL Honda",86],[15,"S.Nagakki","PORSCHE",60],[16,"T.Anneuves","FORD",50],[17,"F.Iacomo","LOTUS Renault",48],[18,"M.Zulosky","PORSCHE",43],[19,"J.Lehto","LOTUS Renault",36],[20,"B.Ostin","FORD",20]],"1974":[[1,"J.Muller","ASTON MARTIN",332],[2,"G.Naneli","FERRARI",236],[3,"T.Osttone","STEIERMARK Aston Martin",233],[4,"F.Miham","ASTON MARTIN",219],[5,"D.Sannen","FERRARI",216],[6,"G.Totti","MCLAREN Brm",171],[7,"L.Chevalier","LOTUS Renault",168],[8,"S.Ferrucci","HONDA",159],[9,"M.Sato","HONDA",159],[10,"A.Shockter","STEIERMARK Aston Martin",150],[11,"E.Norderic","MCLAREN Brm",123],[12,"A.Marquez","LOLA Tag",113],[13,"K.Webber","TYRRELL Honda",97],[14,"S.Nagakki","TYRRELL Honda",72],[15,"F.Iacomo","LOTUS Renault",68],[16,"P.Wolff","LOLA Tag",57],[17,"A.Reis","WILLIAMS Tag",36],[18,"D.Maastricht","FORD",28],[19,"T.Anneuves","FORD",24],[20,"M.Zulosky","WILLIAMS Tag",15]],"1975":[[1,"D.Sannen","FERRARI",321],[2,"J.Muller","ASTON MARTIN",294],[3,"G.Totti","FERRARI",249],[4,"F.Miham","ASTON MARTIN",244],[5,"S.Ferrucci","HONDA",191],[6,"T.Osttone","STEIERMARK Aston Martin",182],[7,"E.Norderic","MCLAREN Brm",172],[8,"G.Naneli","MCLAREN Brm",153],[9,"L.Chevalier","LOTUS Renault",128],[10,"M.Sato","HONDA",127],[11,"A.Shockter","STEIERMARK Aston Martin",126],[12,"K.Webber","TYRRELL Honda",96],[13,"A.Marquez","LOLA Tag",78],[14,"C.Ambueves","LOTUS Renault",61],[15,"P.Wolff","LOLA Tag",57],[16,"M.Zulosky","WILLIAMS Tag",57],[17,"S.Nagakki","TYRRELL Honda",57],[18,"A.Reis","WILLIAMS Tag",51],[19,"D.Maastricht","FORD",25],[20,"O.Sewan","FORD",7]],"1976":[[1,"D.Sannen","FERRARI",317],[2,"S.Ferrucci","HONDA",314],[3,"G.Totti","FERRARI",238],[4,"F.Miham","ASTON MARTIN",202],[5,"L.Chevalier","STEIERMARK Aston Martin",161],[6,"F.Oliveira","LOTUS Renault",157],[7,"M.Sato","HONDA",157],[8,"C.Ambueves","LOTUS Renault",156],[9,"T.Osttone","ASTON MARTIN",146],[10,"B.Antonelli","STEIERMARK Aston Martin",136],[11,"E.Norderic","MCLAREN Brm",135],[12,"H.Coman","LOLA Tag",109],[13,"G.Naneli","MCLAREN Brm",104],[14,"A.Marquez","LOLA Tag",102],[15,"K.Webber","TYRRELL Honda",74],[16,"A.Johansson","WILLIAMS Tag",45],[17,"W.Deatson","TYRRELL Honda",43],[18,"E.Shefman","WILLIAMS Tag",35],[19,"D.Maastricht","FORD",34],[20,"O.Sewan","FORD",11]],"1977":[[1,"D.Sannen","FERRARI",335],[2,"S.Ferrucci","HONDA",293],[3,"G.Totti","FERRARI",243],[4,"F.Miham","ASTON MARTIN",228],[5,"L.Chevalier","STEIERMARK Aston Martin",185],[6,"T.Andrada","HONDA",169],[7,"B.Antonelli","STEIERMARK Aston Martin",154],[8,"T.Osttone","ASTON MARTIN",154],[9,"E.Norderic","MCLAREN Cosworth",124],[10,"H.Coman","LOLA Tag",119],[11,"C.Ambueves","LOTUS Cosworth",102],[12,"G.Naneli","MCLAREN Cosworth",96],[13,"M.Sato","TYRRELL Honda",93],[14,"F.Oliveira","LOTUS Cosworth",86],[15,"A.Marquez","LOLA Tag",84],[16,"W.Deatson","TYRRELL Honda",65],[17,"M.Hutcheson","FORD",52],[18,"E.Shefman","WILLIAMS Tag",52],[19,"A.Johansson","WILLIAMS Tag",37],[20,"O.Sewan","FORD",5]],"1978":[[1,"S.Ferrucci","HONDA",296],[2,"G.Totti","FERRARI",275],[3,"D.Sannen","FERRARI",268],[4,"F.Miham","ASTON MARTIN",183],[5,"T.Andrada","HONDA",178],[6,"B.Antonelli","LOTUS Cosworth",154],[7,"H.Coman","MCLAREN Cosworth",148],[8,"L.Chevalier","STEIERMARK Aston Martin",147],[9,"M.Sato","TYRRELL Honda",145],[10,"A.Johansson","LOLA Ferrari",144],[11,"T.Osttone","ASTON MARTIN",137],[12,"C.Ambueves","LOTUS Cosworth",135],[13,"F.Oliveira","STEIERMARK Aston Martin",89],[14,"E.Norderic","MCLAREN Cosworth",88],[15,"C.Milosi","LOLA Ferrari",87],[16,"W.Deatson","TYRRELL Honda",59],[17,"M.Hutcheson","WILLIAMS Tag",46],[18,"E.Shefman","FORD",43],[19,"G.Mazzacane","WILLIAMS Tag",34],[20,"B.Simons","FORD",20]],"1979":[[1,"S.Ferrucci","HONDA",301],[2,"D.Sannen","FERRARI",272],[3,"G.Totti","FERRARI",248],[4,"T.Andrada","HONDA",222],[5,"F.Miham","ASTON MARTIN",206],[6,"H.Coman","MCLAREN Cosworth",178],[7,"M.Sato","TYRRELL Honda",162],[8,"B.Antonelli","LOTUS Cosworth",133],[9,"C.Ambueves","LOTUS Cosworth",123],[10,"T.Osttone","ASTON MARTIN",111],[11,"A.Johansson","LOLA Ferrari",103],[12,"L.Chevalier","STEIERMARK Aston Martin",101],[13,"C.Milosi","LOLA Ferrari",100],[14,"E.Norderic","MCLAREN Cosworth",90],[15,"W.Deatson","TYRRELL Honda",88],[16,"G.Mazzacane","WILLIAMS Tag",88],[17,"M.Hutcheson","WILLIAMS Tag",58],[18,"F.Oliveira","STEIERMARK Aston Martin",58],[19,"E.Shefman","FORD",21],[20,"B.Simons","FORD",13]],"1980":[[1,"S.FERRUCCI","HONDA",311],[2,"D.SANNEN","FERRARI",248],[3,"T.ANDRADA","HONDA",237],[4,"T.OSTTONE","ASTON MARTIN",220],[5,"L.CHEVALIER","ASTON MARTIN",175],[6,"G.TOTTI","FERRARI",170],[7,"A.WURZ","MCLAREN Cosworth",149],[8,"A.JOHANSSON","LOLA Ferrari",149],[9,"H.COMAN","MCLAREN Cosworth",145],[10,"C.AMBUEVES","LOTUS Cosworth",131],[11,"B.ANTONELLI","LOTUS Cosworth",121],[12,"A.ALLEN","STEIERMARK Aston Martin",102],[13,"D.LOYAL","WILLIAMS Renault",101],[14,"F.OLIVEIRA","STEIERMARK Aston Martin",84],[15,"G.MAZZACANE","TYRRELL Honda",82],[16,"C.MILOSI","LOLA Ferrari",80],[17,"W.DEATSON","TYRRELL Honda",75],[18,"M.HUTCHESON","WILLIAMS Renault",73],[19,"G.LAPONTE","MULLER Audi",12],[20,"H.FRENTZEN","MULLER Audi",11]],"1981":[[1,"T.ANDRADA","HONDA",360],[2,"S.FERRUCCI","HONDA",336],[3,"D.SANNEN","FERRARI",259],[4,"T.OSTTONE","ASTON MARTIN",255],[5,"G.TOTTI","FERRARI",215],[6,"A.WURZ","MCLAREN Cosworth",213],[7,"H.COMAN","MCLAREN Cosworth",184],[8,"C.AMBUEVES","LOTUS Cosworth",153],[9,"L.CHEVALIER","ASTON MARTIN",153],[10,"W.DEATSON","TYRRELL Honda",140],[11,"G.MAZZACANE","TYRRELL Honda",139],[12,"B.ANTONELLI","LOTUS Cosworth",136],[13,"F.OLIVEIRA","STEIERMARK Aston Martin",129],[14,"A.ALLEN","STEIERMARK Aston Martin",116],[15,"C.MILOSI","LOLA Ferrari",102],[16,"A.JOHANSSON","LOLA Ferrari",86],[17,"M.HUTCHESON","WILLIAMS Renault",63],[18,"D.LOYAL","WILLIAMS Renault",52],[19,"H.FRENTZEN","MULLER Audi",22],[20,"T.FABI","MULLER Audi",9]],"1982":[[1,"T.ANDRADA","HONDA",369],[2,"S.FERRUCCI","HONDA",341],[3,"D.SANNEN","FERRARI",242],[4,"T.OSTTONE","ASTON MARTIN",226],[5,"G.TOTTI","FERRARI",217],[6,"C.AMBUEVES","LOTUS Cosworth",183],[7,"L.CHEVALIER","ASTON MARTIN",178],[8,"A.WURZ","MCLAREN Cosworth",177],[9,"H.COMAN","MCLAREN Cosworth",171],[10,"W.DEATSON","TYRRELL Honda",148],[11,"G.MAZZACANE","TYRRELL Honda",128],[12,"F.OLIVEIRA","STEIERMARK Aston Martin",127],[13,"A.JOHANSSON","LOLA Ferrari",118],[14,"A.FISTONE","LOTUS Cosworth",100],[15,"A.ALLEN","STEIERMARK Aston Martin",97],[16,"M.HUTCHESON","WILLIAMS Renault",95],[17,"D.LOYAL","WILLIAMS Renault",87],[18,"B.ANTONELLI","LOLA Ferrari",71],[19,"H.FRENTZEN","MULLER Audi",29],[20,"T.FABI","MULLER Audi",18]],"1983":[[1,"T.ANDRADA","HONDA",365],[2,"S.FERRUCCI","HONDA",325],[3,"D.SANNEN","MCLAREN Cosworth",304],[4,"A.WURZ","FERRARI",301],[5,"G.TOTTI","FERRARI",263],[6,"C.AMBUEVES","LOTUS Cosworth",224],[7,"L.CHEVALIER","ASTON MARTIN",203],[8,"H.COMAN","MCLAREN Cosworth",199],[9,"W.DEATSON","TYRRELL Honda",187],[10,"E.COULTHARD","ASTON MARTIN",164],[11,"G.MAZZACANE","TYRRELL Honda",140],[12,"A.JOHANSSON","LOLA Ferrari",128],[13,"A.ALLEN","STEIERMARK Aston Martin",91],[14,"A.FISTONE","LOTUS Cosworth",88],[15,"B.ANTONELLI","LOLA Ferrari",88],[16,"D.LOYAL","WILLIAMS Renault",77],[17,"M.HUTCHESON","WILLIAMS Renault",74],[18,"M.CARENAS","STEIERMARK Aston Martin",61],[19,"T.OSTTONE","MULLER Audi",47],[20,"H.FRENTZEN","MULLER Audi",16]],"1984":[[1,"A.WURZ","FERRARI",334],[2,"L.CHEVALIER","ASTON MARTIN",293],[3,"T.ANDRADA","HONDA",277],[4,"S.FERRUCCI","HONDA",228],[5,"D.SANNEN","MCLAREN Cosworth",224],[6,"G.TOTTI","FERRARI",202],[7,"C.AMBUEVES","LOTUS Cosworth",191],[8,"M.DAMATTA","LOLA Ferrari",188],[9,"H.COMAN","MCLAREN Cosworth",186],[10,"A.FISTONE","LOTUS Cosworth",185],[11,"E.COULTHARD","ASTON MARTIN",170],[12,"W.DEATSON","TYRRELL Honda",162],[13,"B.ANTONELLI","TYRRELL Honda",113],[14,"G.MAZZACANE","LAMBORGHINI",111],[15,"F.OLIVEIRA","LOLA Ferrari",111],[16,"M.BRUNDLE","WILLIAMS Renault",109],[17,"A.JOHANSSON","WILLIAMS Renault",104],[18,"D.LOYAL","LAMBORGHINI",99],[19,"D.CROFT","MULLER Audi",32],[20,"H.FRENTZEN","MULLER Audi",26]],"1985":[[1,"A.WURZ","FERRARI",305],[2,"T.ANDRADA","HONDA",300],[3,"L.CHEVALIER","ASTON MARTIN",282],[4,"H.COMAN","FERRARI",265],[5,"B.FENNY","HONDA",263],[6,"G.MAZZACANE","LAMBORGHINI",246],[7,"E.COULTHARD","ASTON MARTIN",235],[8,"M.DAMATTA","MCLAREN Cosworth",220],[9,"D.SANNEN","MCLAREN Cosworth",198],[10,"D.LOYAL","LAMBORGHINI",196],[11,"M.VAN BORSEN","LOTUS Cosworth",117],[12,"M.BRUNDLE","WILLIAMS Renault",117],[13,"R.TODD","LOTUS Cosworth",101],[14,"A.JOHANSSON","WILLIAMS Renault",99],[15,"F.OLIVEIRA","TYRRELL Honda",88],[16,"A.FISTONE","TYRRELL Honda",87],[17,"A.PROST","BENETTON Ferrari",85],[18,"S.FERRUCCI","BENETTON Ferrari",60],[19,"D.CROFT","FORD",43],[20,"L.SMITH","FORD",38]],"1986":[[1,"T.ANDRADA","HONDA",267],[2,"H.COMAN","FERRARI",263],[3,"A.WURZ","FERRARI",261],[4,"K.ROBERTS","MCLAREN Mercedes",259],[5,"M.DAMATTA","MCLAREN Mercedes",235],[6,"D.LOYAL","LAMBORGHINI",235],[7,"G.MAZZACANE","LAMBORGHINI",212],[8,"B.FENNY","HONDA",212],[9,"L.CHEVALIER","ASTON MARTIN",205],[10,"V.VIRTAANEN","WILLIAMS Renault",159],[11,"E.COULTHARD","ASTON MARTIN",157],[12,"M.BRUNDLE","WILLIAMS Renault",127],[13,"R.TODD","LOTUS Renault",111],[14,"A.PROST","LIGIER Renault",108],[15,"L.GHIOTTO","LIGIER Renault",73],[16,"M.VAN BORSEN","LOTUS Renault",71],[17,"I.HOFFMANN","BENETTON Ferrari",69],[18,"S.FERRUCCI","BENETTON Ferrari",61],[19,"S.SIMAROV","FORD",23],[20,"L.SMITH","FORD",14]],"1987":[[1,"M.DAMATTA","MCLAREN Mercedes",325],[2,"K.ROBERTS","MCLAREN Mercedes",297],[3,"H.COMAN","FERRARI",272],[4,"G.MAZZACANE","LAMBORGHINI",239],[5,"D.LOYAL","LAMBORGHINI",233],[6,"T.ANDRADA","HONDA",233],[7,"A.WURZ","FERRARI",209],[8,"E.COULTHARD","ASTON MARTIN",206],[9,"B.FENNY","HONDA",200],[10,"L.CHEVALIER","ASTON MARTIN",179],[11,"V.VIRTAANEN","WILLIAMS Renault",142],[12,"L.GHIOTTO","LIGIER Renault",138],[13,"M.BRUNDLE","WILLIAMS Renault",132],[14,"R.TODD","LOTUS Renault",113],[15,"A.PROST","LIGIER Renault",100],[16,"M.WICKELHOCK","LOTUS Renault",83],[17,"S.SIMAROV","FORD",81],[18,"I.HOFFMANN","BENETTON Ferrari",62],[19,"L.SMITH","FORD",60],[20,"T.AKAHAKI","BENETTON Ferrari",41]],"1988":[[1,"M.DAMATTA","MCLAREN Mercedes",302],[2,"L.CHEVALIER","ASTON MARTIN",289],[3,"K.ROBERTS","MCLAREN Mercedes",281],[4,"A.WURZ","FERRARI",274],[5,"B.FENNY","HONDA",241],[6,"D.LOYAL","LAMBORGHINI",230],[7,"M.SALBORSKO","HONDA",229],[8,"H.COMAN","FERRARI",207],[9,"E.COULTHARD","ASTON MARTIN",202],[10,"M.WICKELHOCK","LOTUS Renault",187],[11,"G.MAZZACANE","LAMBORGHINI",171],[12,"V.VIRTAANEN","WILLIAMS Renault",132],[13,"R.TODD","LOTUS Renault",118],[14,"A.PROST","WILLIAMS Renault",107],[15,"L.GHIOTTO","LIGIER Renault",103],[16,"M.BRUNDLE","LIGIER Renault",102],[17,"T.AKAHAKI","BENETTON Ferrari",68],[18,"G.CARUZZI","BENETTON Ferrari",49],[19,"M.SILESSEN","FORD",33],[20,"S.SIMAROV","FORD",20]],"1989":[[1,"H.COMAN","FERRARI",316],[2,"A.WURZ","FERRARI",271],[3,"M.SALBORSKO","HONDA",270],[4,"B.FENNY","HONDA",268],[5,"D.LOYAL","LAMBORGHINI",267],[6,"M.DAMATTA","MCLAREN Mercedes",256],[7,"K.ROBERTS","MCLAREN Mercedes",239],[8,"G.MAZZACANE","LAMBORGHINI",238],[9,"V.VIRTAANEN","WILLIAMS Renault",183],[10,"M.SILESSEN","ASTON MARTIN",171],[11,"L.CHEVALIER","ASTON MARTIN",170],[12,"A.PROST","WILLIAMS Renault",128],[13,"M.BRUNDLE","LIGIER Renault",103],[14,"B.THOMPSON","LOTUS Renault",101],[15,"L.GHIOTTO","LIGIER Renault",101],[16,"M.WICKELHOCK","LOTUS Renault",96],[17,"T.AKAHAKI","BENETTON Ferrari",65],[18,"M.MARCHETTI","BENETTON Ferrari",56],[19,"E.COULTHARD","FORD",26],[20,"G.CARUZZI","FORD",20]],"1990":[[1,"M.DAMATTA","MCLAREN Mercedes",315],[2,"M.SALBORSKO","HONDA",271],[3,"J.ASTEN","ASTON MARTIN",264],[4,"K.ROBERTS","MCLAREN Mercedes",250],[5,"B.FENNY","HONDA",240],[6,"L.CHEVALIER","LAMBORGHINI",240],[7,"M.SILESSEN","ASTON MARTIN",214],[8,"D.LOYAL","LAMBORGHINI",211],[9,"M.MARCHETTI","FERRARI",199],[10,"A.WURZ","FERRARI",199],[11,"M.BRUNDLE","LIGIER Renault",168],[12,"Y.TSUNODA","WILLIAMS Honda",167],[13,"V.VIRTAANEN","WILLIAMS Honda",160],[14,"L.GHIOTTO","LIGIER Renault",133],[15,"M.WICKELHOCK","LOTUS Renault",84],[16,"B.THOMPSON","LOTUS Renault",81],[17,"N.JANET","BENETTON Ferrari",63],[18,"D.WENGER","BENETTON Ferrari",55],[19,"E.MARTIN","FORD",17],[20,"D.FRANCHITTI","FORD",14]],"1991":[[1,"M.ALBORETO","LAMBORGHINI",343],[2,"L.CHEVALIER","LAMBORGHINI",336],[3,"M.SALBORSKO","MCLAREN Mercedes",266],[4,"M.DAMATTA","MCLAREN Mercedes",261],[5,"M.SILESSEN","ASTON MARTIN",245],[6,"J.ASTEN","ASTON MARTIN",243],[7,"Y.TSUNODA","WILLIAMS Honda",224],[8,"M.MARCHETTI","FERRARI",218],[9,"A.WURZ","FERRARI",210],[10,"V.VIRTAANEN","WILLIAMS Honda",194],[11,"L.GHIOTTO","LIGIER Renault",170],[12,"M.WICKELHOCK","LIGIER Renault",117],[13,"B.THOMPSON","LOTUS Renault",109],[14,"B.FENNY","LOTUS Renault",101],[15,"N.JANET","BENETTON Ferrari",96],[16,"M.AUTODIT","BENETTON Ferrari",90],[17,"D.FRANCHITTI","FORD",41],[18,"I.COLEG","FORD",35],[19,"K.ROBERTS","DAMS Renault",25],[20,"D.WENGER","DAMS Renault",21]],"1992":[[1,"A.SOMMER","LAMBORGHINI",375],[2,"M.ALBORETO","LAMBORGHINI",341],[3,"M.MARCHETTI","FERRARI",305],[4,"M.AUTODIT","MCLAREN Mercedes",268],[5,"M.SILESSEN","ASTON MARTIN",263],[6,"M.SALBORSKO","MCLAREN Mercedes",260],[7,"J.ASTEN","ASTON MARTIN",259],[8,"A.WURZ","FERRARI",240],[9,"Y.TSUNODA","WILLIAMS Honda",207],[10,"M.DAMATTA","WILLIAMS Honda",180],[11,"M.WICKELHOCK","LIGIER Renault",155],[12,"B.THOMPSON","LOTUS Renault",142],[13,"B.FENNY","LOTUS Renault",129],[14,"N.JANET","BENETTON Ferrari",105],[15,"C.LUSTERO","BENETTON Ferrari",102],[16,"L.GHIOTTO","LIGIER Renault",101],[17,"Y.MIZONIZIS","FORD",44],[18,"I.COLEG","FORD",38],[19,"K.ROBERTS","DAMS Renault",29],[20,"D.WENGER","DAMS Renault",25]],"1993":[[1,"A.SOMMER","LAMBORGHINI",408],[2,"M.ALBORETO","LAMBORGHINI",382],[3,"M.DAMATTA","WILLIAMS Honda",318],[4,"Y.TSUNODA","WILLIAMS Honda",280],[5,"J.ASTEN","ASTON MARTIN",264],[6,"M.AUTODIT","MCLAREN Mercedes",237],[7,"M.SALBORSKO","MCLAREN Mercedes",222],[8,"N.JANET","ASTON MARTIN",191],[9,"D.CUNNINHAM","LIGIER Renault",176],[10,"A.WURZ","FERRARI",174],[11,"M.MARCHETTI","FERRARI",158],[12,"M.WICKELHOCK","LIGIER Renault",155],[13,"B.THOMPSON","LOTUS Renault",148],[14,"B.FENNY","LOTUS Renault",123],[15,"C.LUSTERO","BENETTON Ferrari",111],[16,"I.STANON","BENETTON Ferrari",91],[17,"Y.MIZONIZIS","FORD",44],[18,"I.COLEG","FORD",42],[19,"D.WENGER","DAMS Renault",27],[20,"K.ROBERTS","DAMS Renault",17]],"1994":[[1,"A.SOMMER","LAMBORGHINI",394],[2,"M.ALBORETO","LAMBORGHINI",350],[3,"J.ASTEN","ASTON MARTIN",306],[4,"N.JANET","ASTON MARTIN",299],[5,"D.CUNNINHAM","LIGIER Renault",259],[6,"M.WICKELHOCK","LIGIER Renault",222],[7,"Y.TSUNODA","WILLIAMS Honda",211],[8,"M.MARCHETTI","FERRARI",208],[9,"A.WURZ","FERRARI",184],[10,"M.SALBORSKO","MCLAREN Mercedes",182],[11,"M.DAMATTA","WILLIAMS Honda",181],[12,"I.STANON","BENETTON Ferrari",176],[13,"C.LUSTERO","BENETTON Ferrari",162],[14,"M.AUTODIT","MCLAREN Mercedes",162],[15,"Y.MIZONIZIS","DAMS Aston Martin",54],[16,"D.WENGER","DAMS Aston Martin",53],[17,"L.BAYOL","SAUBER Cosworth",50],[18,"I.COLEG","SAUBER Cosworth",49],[19,"K.ROBERTS","REPCO",35],[20,"F.SANTANNA","REPCO",31]],"1995":[[1,"A.SOMMER","LAMBORGHINI",390],[2,"M.ALBORETO","LAMBORGHINI",350],[3,"M.WICKELHOCK","LIGIER Renault",333],[4,"D.CUNNINHAM","LIGIER Renault",321],[5,"J.ASTEN","ASTON MARTIN",275],[6,"N.JANET","ASTON MARTIN",269],[7,"Y.TSUNODA","WILLIAMS Honda",215],[8,"M.DAMATTA","WILLIAMS Honda",186],[9,"I.STANON","FERRARI",180],[10,"C.LUSTERO","BENETTON Ferrari",178],[11,"B.THOMPSON","BENETTON Ferrari",174],[12,"M.MARCHETTI","FERRARI",166],[13,"M.AUTODIT","MCLAREN Mercedes",128],[14,"S.WISLET","MCLAREN Mercedes",122],[15,"D.WENGER","DAMS Aston Martin",76],[16,"Y.MIZONIZIS","DAMS Aston Martin",74],[17,"L.BAYOL","SAUBER Cosworth",45],[18,"I.COLEG","SAUBER Cosworth",38],[19,"F.SANTANNA","REPCO",29],[20,"K.ROBERTS","REPCO",19]],"1996":[[1,"M. WICKELHOCK","LIGIER Renault",324],[2,"N. JANET","ASTON MARTIN",320],[3,"J. ASTEN","ASTON MARTIN",314],[4,"M. ALBORETO","LAMBORGHINI",289],[5,"D. CUNNINHAM","LIGIER Renault",287],[6,"A. SOMMER","LAMBORGHINI",281],[7,"M. MARCHETTI","FERRARI",185],[8,"B. THOMPSON","BENETTON Mercedes",170],[9,"I. STANON","FERRARI",164],[10,"Y. TSUNODA","WILLIAMS Honda",163],[11,"L. HASBAUSER","WILLIAMS Honda",162],[12,"Y. MIZONIZIS","BENETTON Mercedes",144],[13,"C. LUSTERO","MCLAREN Aston Martin",128],[14,"S. WISLET","MCLAREN Aston Martin",113],[15,"M. SALBORSKO","DAMS Aston Martin",92],[16,"D. WENGER","DAMS Aston Martin",81],[17,"I. COLEG","SAUBER Cosworth",46],[18,"L. BAYOL","SAUBER Cosworth",33],[19,"F. SANTANNA","REPCO",26],[20,"K. ROBERTS","REPCO",23]],"1997":[[11,"Y. MIZONIZIS","BENETTON Mercedes",163],[12,"B. THOMPSON","BENETTON Mercedes",133],[13,"F. REJO","MCLAREN Aston Martin",102],[14,"C. LUSTERO","MCLAREN Aston Martin",94],[15,"D. WENGER","SAUBER Cosworth",63],[16,"L. BAYOL","DAMS Aston Martin",62],[17,"I. COLEG","SAUBER Cosworth",57],[18,"M. SALBORSKO","DAMS Aston Martin",46],[19,"C. ANDERSSON","REPCO",35],[20,"A. YOONG","REPCO",33]],"1998":[[1,"M.WICKELHOCK","LAMBORGHINI",323],[2,"N.JANET","ASTON MARTIN",320],[3,"A.SOMMER","LAMBORGHINI",314],[4,"J.ASTEN","ASTON MARTIN",312],[5,"B.THOMPSON","BENETTON Mercedes",264],[6,"M.ALBORETO","LIGIER Renault",248],[7,"D.CUNNINHAM","LIGIER Renault",239],[8,"M.JARVVNEN","WILLIAMS Honda",229],[9,"M.MARCHETTI","FERRARI",225],[10,"I.STANON","FERRARI",215],[11,"Y.MIZONIZIS","BENETTON Mercedes",198],[12,"L.HASBAUSER","WILLIAMS Honda",194],[13,"F.REJO","MCLAREN Aston Martin",105],[14,"C.LUSTERO","MCLAREN Aston Martin",103],[15,"D.WENGER","SAUBER Cosworth",67],[16,"L.BAYOL","DAMS Aston Martin",49],[17,"A.STRACHWITZ","REPCO",47],[18,"L.SARGEANT","SAUBER Cosworth",45],[19,"M.SALBORSKO","DAMS Aston Martin",36],[20,"C.ANDERSSON","REPCO",35]],"1999":[[1,"B.THOMPSON","BENETTON Mercedes",279],[2,"M.JARVVNEN","WILLIAMS Honda",270],[3,"N.JANET","ASTON MARTIN",258],[4,"A.SOMMER","LAMBORGHINI",255],[5,"J.ASTEN","ASTON MARTIN",250],[6,"L.HASBAUSER","WILLIAMS Honda",246],[7,"Y.MIZONIZIS","BENETTON Mercedes",245],[8,"M.WICKELHOCK","LAMBORGHINI",209],[9,"M.ALBORETO","LIGIER Renault",176],[10,"M.MARCHETTI","FERRARI",173],[11,"I.STANON","FERRARI",167],[12,"D.CUNNINHAM","LIGIER Renault",153],[13,"F.REJO","MCLAREN Aston Martin",95],[14,"C.LUSTERO","MCLAREN Aston Martin",92],[15,"L.SARGEANT","SAUBER Cosworth",66],[16,"A.STRACHWITZ","REPCO",52],[17,"S.PEREZ","SAUBER Cosworth",50],[18,"M.SALBORSKO","DAMS Aston Martin",33],[19,"C.ANDERSSON","REPCO",27],[20,"G.MAJILA","DAMS Aston Martin",26]],"2000":[[1,"M.WICKELHOCK","LAMBORGHINI",367],[2,"A.SOMMER","LAMBORGHINI",340],[3,"L.SARGEANT","LIGIER Renault",312],[4,"O.AMBRUGES","BENETTON Mercedes",303],[5,"M.ALBORETO","LIGIER Renault",284],[6,"I.STANON","FERRARI",275],[7,"B.THOMPSON","BENETTON Mercedes",243],[8,"L.HASBAUSER","WILLIAMS Honda",237],[9,"M.JARVVNEN","WILLIAMS Honda",231],[10,"C.HURNI","FERRARI",227],[11,"E.IRVINE","MCLAREN Honda",132],[12,"F.REJO","MCLAREN Honda",125],[13,"A.STRACHWITZ","REPCO",94],[14,"M.LAINE","SAUBER Petronas",87],[15,"C.ANDERSSON","REPCO",86],[16,"S.PEREZ","SAUBER Petronas",86],[17,"S.TRUMMER","JAGUAR",40],[18,"Y.MIZONIZIS","DALLARA Arancia",35],[19,"N.JANET","DALLARA Arancia",32],[20,"D.CUNNINHAM","JAGUAR",32]],"2001":[[1,"A.SOMMER","MODENA Arancia",399],[2,"M.WICKELHOCK","MODENA Arancia",376],[3,"C.HURNI","FERRARI",290],[4,"L.HASBAUSER","WILLIAMS Honda",274],[5,"B.THOMPSON","BENETTON Mercedes",255],[6,"M.JARVVNEN","WILLIAMS Honda",246],[7,"O.AMBRUGES","BENETTON Mercedes",233],[8,"I.STANON","FERRARI",233],[9,"M.ALBORETO","LIGIER Renault",228],[10,"L.SARGEANT","LIGIER Renault",184],[11,"E.IRVINE","MCLAREN Honda",171],[12,"M.LAINE","MCLAREN Honda",165],[13,"A.YOONG","CATERHAM Petronas",91],[14,"S.TRUMMER","JAGUAR",88],[15,"A.STRACHWITZ","CATERHAM Petronas",88],[16,"D.CUNNINHAM","JAGUAR",78],[17,"V.GHIRELLI","SAUBER Petronas",49],[18,"N.JANET","DALLARA Arancia",45],[19,"Y.MIZONIZIS","DALLARA Arancia",41],[20,"S.PEREZ","SAUBER Petronas",34]],"2002":[[1,"A.SOMMER","MODENA Arancia",362],[2,"M.WICKELHOCK","MODENA Arancia",342],[3,"L.HASBAUSER","WILLIAMS Honda",297],[4,"I.STANON","FERRARI",296],[5,"M.JARVVNEN","WILLIAMS Honda",266],[6,"E.IRVINE","MCLAREN Honda",245],[7,"M.LAINE","MCLAREN Honda",240],[8,"C.HURNI","FERRARI",226],[9,"M.ALBORETO","LIGIER Renault",221],[10,"B.THOMPSON","BENETTON Mercedes",219],[11,"O.AMBRUGES","BENETTON Mercedes",205],[12,"L.SARGEANT","LIGIER Renault",162],[13,"S.TANKIAN","JAGUAR",95],[14,"C.DALY","CATERHAM Petronas",85],[15,"A.YOONG","CATERHAM Petronas",77],[16,"S.TRUMMER","JAGUAR",71],[17,"V.GHIRELLI","SAUBER Petronas",56],[18,"M.ABBOT","SAUBER Petronas",45],[19,"N.JANET","DALLARA Arancia",34],[20,"Y.MIZONIZIS","DALLARA Arancia",24]],"2003":[[1,"M.WICKELHOCK","MODENA Arancia",425],[2,"A.SOMMER","MODENA Arancia",354],[3,"I.STANON","FERRARI",284],[4,"C.HURNI","FERRARI",251],[5,"M.ALBORETO","LIGIER Renault",227],[6,"E.IRVINE","MCLAREN Honda",205],[7,"M.JARVVNEN","WILLIAMS Honda",200],[8,"L.HASBAUSER","WILLIAMS Honda",190],[9,"O.AMBRUGES","BENETTON Mercedes",189],[10,"L.SARGEANT","LIGIER Renault",187],[11,"M.LAINE","MCLAREN Honda",181],[12,"A.DE CHAINGY","BENETTON Mercedes",173],[13,"S.TRUMMER","JAGUAR",84],[14,"S.TANKIAN","JAGUAR",72],[15,"M.ABBOT","SAUBER Petronas",69],[16,"A.YOONG","CATERHAM Petronas",66],[17,"S.GOMEZ","DALLARA Arancia",58],[18,"V.GHIRELLI","SAUBER Petronas",54],[19,"C.DALY","CATERHAM Petronas",44],[20,"M.EKUSTROM","DALLARA Arancia",32]],"2004":[[1,"C.HURNI","FERRARI",348],[2,"M.WICKELHOCK","MODENA Arancia",336],[3,"I.STANON","FERRARI",333],[4,"A.SOMMER","MODENA Arancia",304],[5,"M.JARVVNEN","BENETTON Mercedes",279],[6,"E.IRVINE","MCLAREN Honda",278],[7,"A.DE CHAINGY","BENETTON Mercedes",275],[8,"M.LAINE","MCLAREN Honda",242],[9,"S.TANKIAN","WILLIAMS Bmw",206],[10,"L.HASBAUSER","WILLIAMS Bmw",173],[11,"E.ZENTURINI","SAUBER Ferrari",123],[12,"V.GHIRELLI","SAUBER Ferrari",108],[13,"O.AMBRUGES","MONTVERDI Peugeot",101],[14,"A.YOONG","CATERHAM Petronas",96],[15,"L.SARGEANT","MONTVERDI Peugeot",92],[16,"S.TRUMMER","JAGUAR Toyota",74],[17,"C.DALY","CATERHAM Petronas",68],[18,"D.CUNNINHAM","JAGUAR Toyota",58],[19,"M.EMMIER","DALLARA Arancia",37],[20,"S.GOMEZ","DALLARA Arancia",37]],"2006":[[1,"M.SERRABLIAN","CATERHAM Petronas",325],[2,"V.GHIRELLI","MODENA Arancia",269],[3,"A.YOONG","CATERHAM Petronas",265],[4,"A.SOMMER","PEUGEOT",263],[5,"A.DE CHAINGY","MODENA Arancia",249],[6,"M.EMMIER","RED BULL Renault",223],[7,"O.AMBRUGES","PEUGEOT",208],[8,"M.JARVVNEN","MERCEDES",194],[9,"S.URRUTIA","RED BULL Renault",193],[10,"G.SPAZZIE","SAUBER Ferrari",191],[11,"C.MENEZES","TOYOTA",185],[12,"E.ZENTURINI","MERCEDES",162],[13,"L.SARGEANT","TOYOTA",158],[14,"R.DE BEER","SAUBER Ferrari",153],[15,"E.IRVINE","FERRARI",122],[16,"C.HURNI","FERRARI",101],[17,"S.TANKIAN","WILLIAMS Bmw",95],[18,"M.LAINE","MCLAREN Honda",76],[19,"M.EVANS","WILLIAMS Bmw",68],[20,"S.TRUMMER","MCLAREN Honda",68]],"2007":[[1,"S.URRUTIA","RED BULL Renault",387],[2,"M.EMMIER","RED BULL Renault",375],[3,"S.TANKIAN","WILLIAMS Bmw",336],[4,"M.EVANS","WILLIAMS Bmw",335],[5,"A.SOMMER","PEUGEOT",278],[6,"V.GHIRELLI","MODENA Arancia",234],[7,"O.AMBRUGES","PEUGEOT",219],[8,"A.DE CHAINGY","MODENA Arancia",206],[9,"E.ZENTURINI","MERCEDES",152],[10,"A.FONTANA","TOYOTA",151],[11,"M.LAINE","MCLAREN Honda",149],[12,"C.MENEZES","TOYOTA",147],[13,"M.SERRABLIAN","PETRONAS",120],[14,"M.JARVVNEN","MERCEDES",120],[15,"E.IRVINE","FERRARI",119],[16,"G.SPAZZIE","SAUBER Ferrari",113],[17,"R.DE BEER","SAUBER Ferrari",112],[18,"S.TRUMMER","MCLAREN Honda",86],[19,"C.HURNI","FERRARI",83],[20,"I.FUJIMOTO","PETRONAS",69]],"2012":[[1,"S.URRUTIA","RED BULL Renault",376],[2,"M.EMMIER","RED BULL Renault",365],[3,"I.FUJIMOTO","TOYOTA",353],[4,"D.VALSECCHI","TOYOTA",346],[5,"C.PIRONI","BMW SAUBER",338],[6,"M.ARTURO","PEUGEOT",282],[7,"S.LAAKSONEN","BMW SAUBER",279],[8,"O.AMBRUGES","PEUGEOT",266],[9,"C.HURNI","MCLAREN Honda",181],[10,"A.FONTANA","FERRARI",157],[11,"C.WILLIAMS","MCLAREN Honda",147],[12,"B.DI GRASSI","FORCE INDIA Mercedes",147],[13,"A.DE CHAINGY","FERRARI",134],[14,"C.MENEZES","RENAULT",131],[15,"O.WATTSON","RENAULT",124],[16,"W.KOMARAKUL","FORCE INDIA Mercedes",113],[17,"P.LAHM","MERCEDES",107],[18,"D.HAUGER","MERCEDES",68],[19,"N.KAASE","WILLIAMS Cosworth",59],[20,"D.SPIDELBERG","WILLIAMS Cosworth",41]],"2013":[[1,"S.URRUTIA","RED BULL Renault",406],[2,"I.FUJIMOTO","TOYOTA",404],[3,"D.SPIDELBERG","RED BULL Renault",386],[4,"D.VALSECCHI","TOYOTA",365],[5,"C.WILLIAMS","BMW SAUBER",327],[6,"C.PIRONI","BMW SAUBER",312],[7,"M.ARTURO","PEUGEOT",298],[8,"G.MARCHESE","PEUGEOT",274],[9,"O.WATTSON","MCLAREN Mercedes",160],[10,"A.MINNORD","MCLAREN Mercedes",148],[11,"A.FONTANA","FERRARI",141],[12,"S.LAAKSONEN","FERRARI",129],[13,"B.DI GRASSI","FORCE INDIA Mercedes",103],[14,"C.MENEZES","RENAULT",93],[15,"P.OSENGHANI","FORCE INDIA Mercedes",90],[16,"Z.MACKENZIE","RENAULT",89],[17,"P.LAHM","MERCEDES",86],[18,"M.GOTZ","MERCEDES",84],[19,"N.KAASE","WILLIAMS Cosworth",61],[20,"A.PETRUNIO","WILLIAMS Cosworth",58]],"2014":[[1,"D.VALSECCHI","TOYOTA",461],[2,"I.FUJIMOTO","TOYOTA",419],[3,"A.FONTANA","FERRARI",373],[4,"C.WILLIAMS","BMW SAUBER",354],[5,"M.EMMIER","BMW SAUBER",327],[6,"S.LAAKSONEN","FERRARI",325],[7,"A.MINNORD","MCLAREN Mercedes",284],[8,"O.WATTSON","MCLAREN Mercedes",274],[9,"A.PETRUNIO","WILLIAMS Cosworth",244],[10,"T.NAKAJIMA","WILLIAMS Cosworth",209],[11,"C.PIRONI","MERCEDES",192],[12,"B.DI GRASSI","FORCE INDIA Ferrari",139],[13,"P.OSENGHANI","FORCE INDIA Ferrari",135],[14,"M.GOTZ","MERCEDES",131],[15,"F.ALONSO","RENAULT",73],[16,"Z.MACKENZIE","RENAULT",72],[17,"G.MARCHESE","PEUGEOT",70],[18,"S.URRUTIA","RED BULL Tag Heuer",69],[19,"D.SPIDELBERG","RED BULL Tag Heuer",51],[20,"M.ARTURO","PEUGEOT",35]],"2015":[[1,"D.VALSECCHI","TOYOTA",462],[2,"I.FUJIMOTO","TOYOTA",414],[3,"A.FONTANA","FERRARI",407],[4,"S.LAAKSONEN","FERRARI",383],[5,"M.EMMIER","BMW SAUBER",308],[6,"C.WILLIAMS","BMW SAUBER",281],[7,"T.NAKAJIMA","WILLIAMS Cosworth",269],[8,"A.PETRUNIO","WILLIAMS Cosworth",240],[9,"A.MINNORD","MCLAREN Mercedes",211],[10,"O.WATTSON","MCLAREN Mercedes",197],[11,"C.PIRONI","MERCEDES",154],[12,"T.PRENN","FORCE INDIA Ferrari",152],[13,"P.OSENGHANI","FORCE INDIA Ferrari",143],[14,"M.GOTZ","MERCEDES",120],[15,"J.MIR","TORO ROSSO Tag Heuer",116],[16,"D.RICCIARDO","TORO ROSSO Tag Heuer",112],[17,"F.ALONSO","RENAULT",78],[18,"D.SPIDELBERG","RED BULL Tag Heuer",68],[19,"G.MARCHESE","RENAULT",66],[20,"S.URRUTIA","RED BULL Tag Heuer",56]],"2016":[[1,"D.VALSECCHI","TOYOTA",441],[2,"I.FUJIMOTO","TOYOTA",434],[3,"V.BOTTAS","WILLIAMS Mercedes",370],[4,"S.LAAKSONEN","FERRARI",360],[5,"T.NAKAJIMA","WILLIAMS Mercedes",333],[6,"A.FONTANA","FERRARI",320],[7,"F.ALONSO","MCLAREN Mercedes",281],[8,"A.MINNORD","MCLAREN Mercedes",275],[9,"P.OSENGHANI","FORCE INDIA Ferrari",205],[10,"T.PRENN","FORCE INDIA Ferrari",184],[11,"C.PIRONI","MERCEDES",160],[12,"M.GOTZ","MERCEDES",159],[13,"C.MELAISE","RENAULT",103],[14,"R.VAN LOTTER","RENAULT",100],[15,"M.ARTURO","ALFA ROMEO Ferrari",94],[16,"D.RICCIARDO","TORO ROSSO Tag Heuer",90],[17,"E.MELWAISSER","ALFA ROMEO Ferrari",86],[18,"J.MIR","TORO ROSSO Tag Heuer",83],[19,"M.EMMIER","RED BULL Tag Heuer",82],[20,"S.URRUTIA","RED BULL Tag Heuer",77]],"2017":[[1,"F.ALONSO","MCLAREN Acer",464],[2,"A.MINNORD","MCLAREN Acer",443],[3,"D.VALSECCHI","TOYOTA",327],[4,"V.BOTTAS","TOYOTA",317],[5,"K.RAIKKONEN","RENAULT",272],[6,"M.ARTURO","FERRARI",250],[7,"T.PRENN","ASTON MARTIN",249],[8,"S.URRUTIA","FERRARI",231],[9,"R.VAN LOTTER","ASTON MARTIN",197],[10,"C.MELAISE","RENAULT",195],[11,"A.PETRUNIO","WILLIAMS Mercedes",182],[12,"T.NAKAJIMA","WILLIAMS Mercedes",167],[13,"I.KORILEV","TORO ROSSO Honda",161],[14,"P.OSENGHANI","FORCE INDIA Ferrari",156],[15,"E.MELWAISSER","ALFA ROMEO Ferrari",155],[16,"D.RICCIARDO","RED BULL Honda",154],[17,"J.MIR","TORO ROSSO Honda",149],[18,"M.EMMIER","RED BULL Honda",143],[19,"P.LUTHER","FORCE INDIA Ferrari",135],[20,"L.HIRRO","ALFA ROMEO Ferrari",113]],"2018":[[1,"V.BOTTAS","TOYOTA",466],[2,"A.MINNORD","MCLAREN Acer",441],[3,"F.ALONSO","MCLAREN Acer",429],[4,"D.VALSECCHI","TOYOTA",343],[5,"K.RAIKKONEN","RENAULT",257],[6,"P.LUTHER","RACING POINT Mercedes",222],[7,"M.ARTURO","FERRARI",217],[8,"R.VAN LOTTER","ASTON MARTIN",209],[9,"H.VERREJAS","RACING POINT Mercedes",209],[10,"M.EMMIER","RED BULL Honda",206],[11,"C.MELAISE","ASTON MARTIN",202],[12,"B. FIGGULER","RENAULT",201],[13,"I.KORILEV","TORO ROSSO Honda",197],[14,"A.PETRUNIO","WILLIAMS Mercedes",171],[15,"J.MIR","TORO ROSSO Honda",164],[16,"S.URRUTIA","FERRARI",144],[17,"D.RICCIARDO","RED BULL Honda",124],[18,"T.PRENN","WILLIAMS Mercedes",122],[19,"L.HIRRO","ALFA ROMEO Ferrari",74],[20,"E.MELWAISSER","ALFA ROMEO Ferrari",62]],"2019":[[1,"F.ALONSO","MCLAREN Acer",474],[2,"V.BOTTAS","TOYOTA",458],[3,"R.VAN LOTTER","TOYOTA",432],[4,"A.MINNORD","MCLAREN Acer",395],[5,"M.EMMIER","RED BULL Honda",322],[6,"I.KORILEV","RED BULL Honda",294],[7,"K.RAIKKONEN","RENAULT",252],[8,"B. FIGGULER","RENAULT",241],[9,"P.LUTHER","RACING POINT Mercedes",180],[10,"D.VALSECCHI","ASTON MARTIN",180],[11,"A.PETRUNIO","WILLIAMS Mercedes",166],[12,"H.VERREJAS","RACING POINT Mercedes",156],[13,"S.URRUTIA","FERRARI",146],[14,"T.PRENN","WILLIAMS Mercedes",140],[15,"C.MELAISE","ASTON MARTIN",138],[16,"M.ARTURO","FERRARI",121],[17,"J.MIR","TORO ROSSO Honda",120],[18,"A.MARSH","TORO ROSSO Honda",118],[19,"L.HIRRO","ALFA ROMEO Ferrari",77],[20,"E.MELWAISSER","ALFA ROMEO Ferrari",50]],"2020":[[1,"Valtteri BOTTAS","TOYOTA",274],[2,"Rjns VAN LOTTER","TOYOTA",231],[3,"Kimi RAIKKONEN","RENAULT",167],[4,"Fernando ALONSO","MCLAREN Acer",151],[5,"Adam MINNORD","MCLAREN Acer",128],[6,"Bennoit FIGGULER","RENAULT",109],[7,"Markus EMMIER","RED BULL Honda",81],[8,"Martín ARTURO","FERRARI",69],[9,"Paul LUTHER","FERRARI",63],[10,"Thomas PRENN","WILLIAMS Toyota",41],[11,"Santiago URRUTIA","RACING POINT Renault",37],[12,"Calan MELAISE","ASTON MARTIN",32],[13,"Davide VALSECCHI","ASTON MARTIN",29],[14,"Hernán VERREJAS","RACING POINT Renault",28],[15,"Ian KORILEV","RED BULL Honda",25],[16,"Avedis DUVREYAT","ALFA ROMEO Ferrari",19],[17,"Sylen EKSEL","WILLIAMS Toyota",12],[18,"Sebastian VETTEL","TORO ROSSO Honda",10],[19,"Aaron MARSH","TORO ROSSO Honda",6],[20,"Pool Son HWONG","ALFA ROMEO Ferrari",3]],"2021":[[1,"Rjns VAN LOTTER","TOYOTA",285],[2,"Bennoit FIGGULER","RENAULT",257],[3,"Valtteri BOTTAS","TOYOTA",246],[4,"Markus EMMIER","RED BULL Honda",212],[5,"Kimi RAIKKONEN","RENAULT",210],[6,"Ian KORILEV","RED BULL Honda",172],[7,"Fernando ALONSO","MCLAREN Acer",110],[8,"Thomas PRENN","MCLAREN Acer",110],[9,"Martín ARTURO","FERRARI",73],[10,"Davide VALSECCHI","ASTON MARTIN",47],[11,"Paul LUTHER","FERRARI",39],[12,"Beene SAAMI","WILLIAMS Toyota",34],[13,"Angelo SARRÁN","TORO ROSSO Honda",31],[14,"Calan MELAISE","ASTON MARTIN",27],[15,"Sebastian VETTEL","TORO ROSSO Honda",19],[16,"Santiago URRUTIA","RACING POINT Renault",17],[17,"Hernán VERREJAS","RACING POINT Renault",16],[18,"Avedis DUVREYAT","ALFA ROMEO Ferrari",7],[19,"Sylen EKSEL","WILLIAMS Toyota",4],[20,"Pool Son HWONG","ALFA ROMEO Ferrari",3]],"2022":[[1,"Martín ARTURO","FERRARI",196],[2,"Ian KORILEV","RED BULL",185],[3,"Kimi RAIKKONEN","ALPINE",168],[4,"Davide VALSECCHI","ASTON MARTIN",165],[5,"Hugo LIMAZOS","RACING POINT",147],[6,"Rjns VAN LOTTER","TOYOTA",147],[7,"Avedis DUVREYAT","ASTON MARTIN",132],[8,"Sebastian VETTEL","RED BULL",124],[9,"Valtteri BOTTAS","TOYOTA",116],[10,"Paul LUTHER","FERRARI",111],[11,"Bennoit FIGGULER","ALPINE",85],[12,"Benlo SAAMI","WILLIAMS",77],[13,"Santiago URRUTIA","RACING POINT",74],[14,"Mauro SCHIAVINCHO","ALFA ROMEO",64],[15,"Calan MELAISE","WILLIAMS",56],[16,"Thomas PRENN","MCLAREN",45],[17,"Myris HEINZER","ALFA ROMEO",42],[18,"Hernán VERREJAS","RACING POINT",35],[19,"Allen STONES","ALPHATAURI",26],[20,"Fernando ALONSO","MCLAREN",13],[21,"Angelo SARRAN","ALPHATAURI",12]],"2023":[[1,"Fernando ALONSO","FERRARI",348],[2,"Martín ARTURO","FERRARI",320],[3,"Rjns VAN LOTTER","TOYOTA",219],[4,"Valtteri BOTTAS","TOYOTA",217],[5,"Max VERSTAPPEN","HAAS Ferrari",179],[6,"Miko KERTS","HAAS Ferrari",164],[7,"Calan MELAISE","WILLIAMS Toyota",142],[8,"Kimi RAIKKONEN","ALPINE Renault",133],[9,"Bennoit FIGGULER","ALPINE Renault",116],[10,"Benlo SAAMI","WILLIAMS Toyota",71],[11,"Thomas PRENN","MCLAREN Renault",54],[12,"Avedis DUVREYAT","ASTON MARTIN",37],[13,"Paul JOEBBES","MCLAREN Renault",37],[14,"Ian KORILEV","RED BULL Honda",26],[15,"Sebastian VETTEL","RED BULL Honda",21],[16,"Angelo SARRAN","ALPHATAURI Honda",18],[17,"Mauro SCHIAVINCHO","ALFA ROMEO Ferrari",10],[18,"Davide VALSECCHI","ASTON MARTIN",5],[19,"Myris HEINZER","ALFA ROMEO Ferrari",4],[20,"Allen STONES","ALPHATAURI Honda",0]]};
   const resolveDrvNameId = (rawName) => {
     if (!rawName) return '';
     const cleaned = norm(String(rawName).replace(/\./g, ' ')).replace(/\s+/g, ' ').trim();
@@ -239,12 +548,32 @@ function index(data) {
       const fg = H.P.find(p => /figg?ul+er/.test(norm(p.s || '')) || /figg?ul+er/.test(norm(p.id || '')));
       if (fg) return fg.id;
     }
+    if (/viskov|visikov/.test(cleaned)) {
+      const vk = H.P.find(p => /viskov|visikov/.test(norm((p.s || '') + ' ' + (p.id || ''))));
+      if (vk) return vk.id;
+    }
+    if (/^(t\s+)?(berr?haus|menaus|henaus)$|^e\s+thohaus$/.test(cleaned)) {
+      const bh = H.P.find(p => /berr?haus/.test(norm(p.s || '')) && (!p.n || norm(p.n).startsWith('t')));
+      if (bh) return bh.id;
+    }
+    if (/str?andsmoort/.test(cleaned)) {
+      const st = H.P.find(p => /str?andsmoort/.test(norm((p.s || '') + ' ' + (p.id || ''))));
+      if (st) return st.id;
+    }
+    if (/arr?quen[io]/.test(cleaned)) {
+      const aq = H.P.find(p => /arr?quen[io]/.test(norm((p.s || '') + ' ' + (p.id || ''))));
+      if (aq) return aq.id;
+    }
+    if (/de\s+gr[ae]a?ss?f|de\s+grasse/.test(cleaned) && init === 't') {
+      const dg = H.P.find(p => /de\s+gr[ae]a?ss?f|de\s+grasse/.test(norm(p.s || '')) || /de[-_]?graasf/.test(norm(p.id || '')));
+      if (dg) return dg.id;
+    }
     // 1. Exact full name match
     for (const p of H.P) {
       const fn = norm(p.n || '').trim(), sn = norm(p.s || '').trim();
       if (`${fn} ${sn}`.trim() === cleaned || `${sn} ${fn}`.trim() === cleaned) return p.id;
     }
-    // 2. Surname + first initial match (handles "F.ALONSO", "T. SUZON", "Rjns VAN LOTTER", etc.)
+    // 2. Surname + first initial match
     const bySur = H.P.filter(p => {
       const sn = norm(p.s || '').trim();
       if (!sn) return false;
@@ -257,9 +586,9 @@ function index(data) {
     return String(rawName).trim();
   };
   H.Z ??= {};
-  H._v14Merged ??= {};
+  H._v16Merged ??= {};
   for (const [yStr, rows] of Object.entries(FULL_DRIVER_STANDINGS)) {
-    if (H._v14Merged[yStr]) continue;
+    if (H._v16Merged[yStr]) continue;
     const z = (H.Z[yStr] ??= {src: 'folha', d: [], c: []});
     const origD = Array.isArray(z.d) ? z.d.slice() : [];
     const maxPos = Math.max(origD.length, ...rows.map(r => r[0]));
@@ -271,7 +600,6 @@ function index(data) {
       if (r) {
         const [, rawName, rawTeam, rawPts] = r;
         const resolvedId = resolveDrvNameId(rawName);
-        // Se a posição original já tem ID válido em H.P e bate com o mesmo sobrenome, preserva o ID exato
         let finalId = resolvedId;
         if (orig && X.P[orig[0]] && !X.P[resolvedId]) {
           const origSn = norm(X.P[orig[0]].s || '');
@@ -285,7 +613,28 @@ function index(data) {
       }
     }
     z.d = nextD;
-    H._v14Merged[yStr] = true;
+    H._v16Merged[yStr] = true;
+  }
+  // Constrói mapa ano -> cid -> motor (ex: 2020 -> mclaren -> 'Acer') para exibir CONSTRUTOR Motor em todo o site
+  X.engByNorm = {};
+  for (const e of H.E || []) {
+    X.engByNorm[norm(e.nome)] = e.id;
+    X.engByNorm[norm(e.id)] = e.id;
+  }
+  X.seasonTeamEngine = {};
+  for (const [yStr, z] of Object.entries(H.Z || {})) {
+    const m = (X.seasonTeamEngine[+yStr] ??= {});
+    for (const [, eq] of z.d || []) {
+      const te = parseTeamEngine(eq, null, z);
+      if (te.cid && te.eName && !m[te.cid]) m[te.cid] = te.eName;
+    }
+    for (const r of z.r || []) {
+      for (const sl of [...(r.pod || []), r.pole]) {
+        if (!sl || !sl[1]) continue;
+        const te = parseTeamEngine(sl[1], null, z);
+        if (te.cid && te.eName && !m[te.cid]) m[te.cid] = te.eName;
+      }
+    }
   }
   for (const [y, z] of Object.entries(H.Z || {})) {
     (z.d || []).forEach(([id, eq, pts], i) => (X.pS[id] ??= []).push({ano: +y, pos: i + 1, eq, pts, v: (z.vit || []).find(x => x[0] === id)?.[1] || 0, p: (z.pol || []).find(x => x[0] === id)?.[1] || 0, pod: (z.pod || []).find(x => x[0] === id)?.[1] || 0}));
@@ -769,6 +1118,18 @@ function buildConstructorAndFichaStats() {
 
   X.cDrivers = {};
   for (const [cid, m] of Object.entries(cDrvMap)) {
+    const c = X.C[cid];
+    if (c && !c._edited) {
+      const vals = [...m.values()];
+      const sumV = vals.reduce((s, d) => s + (d.v || 0), 0);
+      const sumP = vals.reduce((s, d) => s + (d.p || 0), 0);
+      const sumPod = vals.reduce((s, d) => s + (d.pod || 0), 0);
+      if (!c.v && sumV) c.v = sumV;
+      if (!c.p && sumP) c.p = sumP;
+      if (!c.pod && sumPod) c.pod = sumPod;
+    }
+  }
+  for (const [cid, m] of Object.entries(cDrvMap)) {
     X.cDrivers[cid] = [...m.values()].map(r => ({
       ...r,
       seasons: [...r.seasons].sort((a, b) => a - b),
@@ -901,7 +1262,7 @@ function buildConstructorAndFichaStats() {
 
     X.allFichas[cid] = {
       id: cid,
-      nome: off?.nome || c?.nome || cid.toUpperCase(),
+      nome: fmtConsName(c?.nome || off?.nome || cid),
       nac: c?.nac || '',
       iso: c?.iso || '',
       cor: c?.cor || '#176AC7',
@@ -1075,9 +1436,9 @@ const pFullNormal = p => p ? `${p.n ? p.n + ' ' : ''}${cap(p.s || '')}`.trim() :
 const pName = p => esc(pRaw(p));
 const pLink = (id, short) => { const p = X.P[id]; if (!p) return esc(id || '—'); return `<a href="#/piloto/${p.id}" class="${champCls(p)}">${short ? esc((p.s || '').toUpperCase()) : pName(p)}</a>`; };
 const pCell = id => { const p = X.P[id]; if (!p) return '—'; return `${flg(p.iso, p.nac)} ${pLink(id)}`; };
-const cLink = id => { const c = X.C[id]; if (!c) return esc(id || '—'); return `<a href="#/construtor/${c.id}" class="${champCls(c)}">${esc(c.nome)}</a>`; };
+const cLink = id => { const c = X.C[id]; if (!c) return esc(fmtConsName(id || '—')); return `<a href="#/construtor/${c.id}" class="${champCls(c)}">${esc(fmtConsName(c.nome))}</a>`; };
 const cCell = id => { const c = X.C[id]; if (!c) return '—'; return `${flg(c.iso, c.nac)} ${cLink(id)}`; };
-const eLink = id => { const e = X.E[id]; if (!e) return esc(id || '—'); return `<a href="#/motor/${e.id}" class="${champCls(e)}">${esc(e.nome)}</a>`; };
+const eLink = id => { const e = X.E[id]; if (!e) return esc(fmtEngName(id || '—')); return `<a href="#/motor/${e.id}" class="${champCls(e)}">${esc(fmtEngName(e.nome))}</a>`; };
 const eCell = id => { const e = X.E[id]; if (!e) return id === '—' ? '<span class="muted">Não houve</span>' : '—'; return `${flg(e.iso, e.nac)} ${eLink(id)}`; };
 const gName = g => g.nome.replace(/^GP (da|de|do|dos|das) /, '');
 const gLink = (id, txt) => { const g = X.G[id]; if (!g) return esc(id); return `<a href="#/gp/${g.id}">${esc(txt ?? g.nome)}</a>`; };
@@ -1166,7 +1527,60 @@ const pBadge = (id, size = '') => {
 };
 const yrs = a => (a || []).join(', ');
 const zP = x => X.P[x] ? pCell(x) : `<span>${esc(x)}</span>`;
-const zC = (nome, cid) => X.C[cid] ? `${flg(X.C[cid].iso, X.C[cid].nac)} <a href="#/construtor/${cid}">${esc(nome)}</a>` : esc(nome);
+const resolveEid = engRaw => {
+  if (!engRaw) return null;
+  const nm = fmtEngName(engRaw);
+  const k = norm(nm);
+  if (X.E?.[engRaw]) return engRaw;
+  if (X.engByNorm?.[k]) return X.engByNorm[k];
+  const slug = k.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  if (X.E?.[slug]) return slug;
+  return null;
+};
+const parseTeamEngine = (raw, fallbackCid = null, z = null, year = null) => {
+  const cleaned = normalizeRawTeamStr(raw);
+  const kAll = norm(cleaned);
+  let consStr = cleaned, engStr = '';
+  if (cleaned && !WORKS_SINGLE_TEAMS.has(kAll)) {
+    for (const ek of KNOWN_ENGINE_KEYS) {
+      const suf = ' ' + ek;
+      if (kAll.endsWith(suf) && kAll.length > suf.length) {
+        consStr = cleaned.slice(0, cleaned.length - suf.length).trim();
+        engStr = fmtEngName(ek);
+        break;
+      }
+    }
+  }
+  let cid = (fallbackCid && X.C?.[fallbackCid]) ? fallbackCid : resolveCid(consStr || cleaned, z);
+  if (cid && String(cid).startsWith('raw:')) cid = null;
+  if (!engStr && cid && year && X.seasonTeamEngine?.[+year]?.[cid]) {
+    engStr = fmtEngName(X.seasonTeamEngine[+year][cid]);
+  }
+  const cObj = cid ? X.C?.[cid] : null;
+  const cName = cObj ? fmtConsName(cObj.nome) : fmtConsName(consStr || cleaned);
+  // Não duplica se o motor for igual ao nome do construtor (equipe de fábrica, ex: FERRARI, TOYOTA)
+  if (engStr && norm(engStr) === norm(cName)) engStr = '';
+  const eid = engStr ? resolveEid(engStr) : null;
+  const eName = eid && X.E?.[eid] ? fmtEngName(X.E[eid].nome) : (engStr ? fmtEngName(engStr) : '');
+  return {cid, cName, eid, eName};
+};
+const teamEngineHTML = (raw, fallbackCid = null, opts = {}) => {
+  const {flag = true, z = null, year = null} = opts || {};
+  if (!raw && !fallbackCid) return '—';
+  const {cid, cName, eid, eName} = parseTeamEngine(raw, fallbackCid, z, year);
+  const cObj = cid ? X.C?.[cid] : null;
+  const flagHtml = (flag && cObj) ? `${flg(cObj.iso, cObj.nac)} ` : '';
+  const cHtml = cObj
+    ? `<a href="#/construtor/${cObj.id}" class="${champCls(cObj)}">${esc(cName)}</a>`
+    : (cName ? `<span>${esc(cName)}</span>` : '—');
+  const eHtml = eName
+    ? (eid && X.E?.[eid]
+        ? ` <a href="#/motor/${eid}" class="eng-link">${esc(eName)}</a>`
+        : ` <span class="eng-link">${esc(eName)}</span>`)
+    : '';
+  return flagHtml + cHtml + eHtml;
+};
+const zC = (nome, cid, opts) => teamEngineHTML(nome, cid, {flag: true, ...(opts || {})});
 const GAL = {holanda: 'paises baixos', singapura: 'cingapura', 'reino unido': 'gra-bretanha', 'gra bretanha': 'gra-bretanha', chequia: 'tchequia', 'republica tcheca': 'tchequia'};
 const resolveGP = n => {
   if (!n) return null;
@@ -1185,7 +1599,18 @@ const resolveCid = (eq, z) => {
     if (hit) return hit[1];
   }
   if (X.eqToCid[k]) return X.eqToCid[k];
-  const alias = {caterham: 'catherham', 'aston motorsport': 'aston-martin', 'racing pnt': 'racing-point'};
+  const alias = {
+    catherham: 'caterham', caterham: 'caterham',
+    'aston motorsport': 'aston-martin', 'racing pnt': 'racing-point',
+    porshe: 'porsche', porsche: 'porsche',
+    montreau: 'montreau', 'repco int': 'repco', repco: 'repco',
+    dams: 'dams', jaguar: 'jaguar', dallara: 'dallara',
+    'muller rt': 'muller', 'muller audi': 'muller', muller: 'muller',
+    tyrell: 'tyrrell', tyrrell: 'tyrrell', modena: 'modena',
+    steiermark: 'steiermark', montverdi: 'montverdi',
+    cooper: 'cooper', 'kurtis-kraft': 'kurtis-kraft', 'kurtis kraft': 'kurtis-kraft',
+    'alpha tauri': 'alphatauri'
+  };
   for (const [a, b] of Object.entries(alias)) {
     if (k.startsWith(a) && X.C[b]) return b;
   }
@@ -1199,7 +1624,7 @@ const resolveCid = (eq, z) => {
   }
   return 'raw:' + raw;
 };
-const cRawName = ref => X.C[ref] ? X.C[ref].nome : String(ref || '').replace(/^raw:/, '');
+const cRawName = ref => X.C[ref] ? fmtConsName(X.C[ref].nome) : fmtConsName(String(ref || '').replace(/^raw:/, ''));
 const cLinkAny = ref => X.C[ref] ? cLink(ref) : `<span>${esc(cRawName(ref))}</span>`;
 const cCellAny = ref => X.C[ref] ? cCell(ref) : `<span>${esc(cRawName(ref))}</span>`;
 const pRawAny = ref => X.P[ref] ? pRaw(X.P[ref]) : String(ref || '—');
@@ -1566,9 +1991,9 @@ function pageTemporada(y) {
     <div class="field"><div>Motor campeão</div><div>${t.mot ? eCell(t.mot) : '—'}</div></div>
   </fieldset>`;
   const {fullD, fullC} = buildFullSeasonStandings(+y);
-  const stD = fullD.length ? `<div><h5>Classificação completa de <b>pilotos</b> <span class="muted">(${fullD.length} piloto${fullD.length > 1 ? 's' : ''})</span></h5><div class="table-wrap"><table class="datatable" data-sortable><thead><tr><th class="n" data-sort="n">Pos.</th><th data-sort="s">Piloto</th><th data-sort="s">Equipe</th><th class="n" data-sort="n" title="Vitórias">V</th><th class="n" data-sort="n" title="Poles">P</th><th class="n" data-sort="n" title="Pódios">Pod</th><th class="n" data-sort="n">Pts</th></tr></thead><tbody>${fullD.map((r, k) => `<tr class="${r.pos === 1 ? 'champrow' : ''}"><td class="n ${r.pos ? posCls(r.pos) : ''}" data-v="${r.pos ?? 999}">${r.pos ?? '—'}</td><td>${r.id && X.P[r.id] ? zP(r.id) : esc(r.name)}</td><td>${r.cid ? zC(r.eq, r.cid) : `<span class="muted">${esc(r.eq || '—')}</span>`}</td><td class="n">${r.v || ''}</td><td class="n">${r.p || ''}</td><td class="n">${r.pod || ''}</td><td class="n" data-v="${r.pts ?? -1}"><b>${r.pts ?? '—'}</b></td></tr>`).join('')}</tbody></table></div></div>` : '';
-  const stC = fullC.length ? `<div><h5>Classificação completa de <b>construtores</b> <span class="muted">(${fullC.length} equipe${fullC.length > 1 ? 's' : ''})</span></h5><div class="table-wrap"><table class="datatable" data-sortable><thead><tr><th class="n" data-sort="n">Pos.</th><th data-sort="s">Construtor</th><th data-sort="s">Chassi</th><th class="n" data-sort="n" title="Vitórias">V</th><th class="n" data-sort="n" title="Poles">P</th><th class="n" data-sort="n" title="Pódios">Pod</th><th class="n" data-sort="n">Pts</th></tr></thead><tbody>${fullC.map((r, k) => `<tr class="${r.pos === 1 ? 'champrow' : ''}"><td class="n ${r.pos ? posCls(r.pos) : ''}" data-v="${r.pos ?? 999}">${r.pos ?? '—'}</td><td>${zC(r.nome, r.cid)}</td><td class="muted small">${esc(r.chassi || '—')}</td><td class="n">${r.v || ''}</td><td class="n">${r.p || ''}</td><td class="n">${r.pod || ''}</td><td class="n" data-v="${r.pts ?? -1}"><b>${r.pts ?? '—'}</b></td></tr>`).join('')}</tbody></table></div></div>` : '<div><p class="muted">Classificação de construtores não disponível no caderno.</p></div>';
-  const races = z.r ? `<div class="separator"></div><h5>Corrida a <b>corrida</b> <span class="muted small">(clique em qualquer GP para abrir a ficha da corrida)</span></h5><div class="table-wrap"><table class="datatable"><thead><tr><th class="n">#</th><th>Grande Prêmio</th><th>Vencedor</th><th>2º</th><th>3º</th><th>Pole-position</th></tr></thead><tbody>${z.r.map(r => { const gid = resolveGP(r.gp); const giso = gid ? X.G[gid].iso : ''; return `<tr><td class="n"><a href="#/corrida/${y}/${r.r}"><b>${r.r}</b></a></td><td>${giso ? flg(giso, '', r.gp) : ''}<a href="#/corrida/${y}/${r.r}"><b>${esc(r.gp)}</b></a></td>${[0, 1, 2].map(k => `<td>${r.pod[k] ? `${zP(r.pod[k][0])}${r.pod[k][1] ? ` <span class="muted small">${esc(r.pod[k][1])}</span>` : ''}` : '—'}</td>`).join('')}<td>${r.pole ? `${zP(r.pole[0])} <span class="muted small">${esc(r.pole[1])}</span>` : '<span class="muted">—</span>'}</td></tr>`; }).join('')}</tbody></table></div>` : '';
+  const stD = fullD.length ? `<div><h5>Classificação completa de <b>pilotos</b> <span class="muted">(${fullD.length} piloto${fullD.length > 1 ? 's' : ''})</span></h5><div class="table-wrap"><table class="datatable" data-sortable><thead><tr><th class="n" data-sort="n">Pos.</th><th data-sort="s">Piloto</th><th data-sort="s">Equipe</th><th class="n" data-sort="n" title="Vitórias">V</th><th class="n" data-sort="n" title="Poles">P</th><th class="n" data-sort="n" title="Pódios">Pod</th><th class="n" data-sort="n">Pts</th></tr></thead><tbody>${fullD.map((r, k) => `<tr class="${r.pos === 1 ? 'champrow' : ''}"><td class="n ${r.pos ? posCls(r.pos) : ''}" data-v="${r.pos ?? 999}">${r.pos ?? '—'}</td><td>${r.id && X.P[r.id] ? zP(r.id) : esc(r.name)}</td><td>${r.eq || r.cid ? zC(r.eq, r.cid, {z, year: +y}) : '<span class="muted">—</span>'}</td><td class="n">${r.v || ''}</td><td class="n">${r.p || ''}</td><td class="n">${r.pod || ''}</td><td class="n" data-v="${r.pts ?? -1}"><b>${r.pts ?? '—'}</b></td></tr>`).join('')}</tbody></table></div></div>` : '';
+  const stC = fullC.length ? `<div><h5>Classificação completa de <b>construtores</b> <span class="muted">(${fullC.length} equipe${fullC.length > 1 ? 's' : ''})</span></h5><div class="table-wrap"><table class="datatable" data-sortable><thead><tr><th class="n" data-sort="n">Pos.</th><th data-sort="s">Construtor</th><th class="n" data-sort="n" title="Vitórias">V</th><th class="n" data-sort="n" title="Poles">P</th><th class="n" data-sort="n" title="Pódios">Pod</th><th class="n" data-sort="n">Pts</th></tr></thead><tbody>${fullC.map((r, k) => `<tr class="${r.pos === 1 ? 'champrow' : ''}"><td class="n ${r.pos ? posCls(r.pos) : ''}" data-v="${r.pos ?? 999}">${r.pos ?? '—'}</td><td>${zC(r.nome, r.cid, {z, year: +y})}</td><td class="n">${r.v || ''}</td><td class="n">${r.p || ''}</td><td class="n">${r.pod || ''}</td><td class="n" data-v="${r.pts ?? -1}"><b>${r.pts ?? '—'}</b></td></tr>`).join('')}</tbody></table></div></div>` : '<div><p class="muted">Classificação de construtores não disponível no caderno.</p></div>';
+  const races = z.r ? `<div class="separator"></div><h5>Corrida a <b>corrida</b> <span class="muted small">(clique em qualquer GP para abrir a ficha da corrida)</span></h5><div class="table-wrap"><table class="datatable"><thead><tr><th class="n">#</th><th>Grande Prêmio</th><th>Vencedor</th><th>2º</th><th>3º</th><th>Pole-position</th></tr></thead><tbody>${z.r.map(r => { const gid = resolveGP(r.gp); const giso = gid ? X.G[gid].iso : ''; return `<tr><td class="n"><a href="#/corrida/${y}/${r.r}"><b>${r.r}</b></a></td><td>${giso ? flg(giso, '', r.gp) : ''}<a href="#/corrida/${y}/${r.r}"><b>${esc(r.gp)}</b></a></td>${[0, 1, 2].map(k => `<td>${r.pod[k] ? `${zP(r.pod[k][0])}${r.pod[k][1] ? ` <span class="muted small">${teamEngineHTML(r.pod[k][1], null, {flag: false, z, year: +y})}</span>` : ''}` : '—'}</td>`).join('')}<td>${r.pole ? `${zP(r.pole[0])}${r.pole[1] ? ` <span class="muted small">${teamEngineHTML(r.pole[1], null, {flag: false, z, year: +y})}</span>` : ''}` : '<span class="muted">—</span>'}</td></tr>`; }).join('')}</tbody></table></div>` : '';
   const src = z.src === 'corridas' ? 'Líderes recontados a partir dos resultados GP a GP do caderno.' : 'Líderes da folha de estatísticas da temporada (resultados GP a GP não transcritos).';
   const leaders = `<div class="separator"></div><h5>Líderes da <b>temporada</b></h5><p class="subtitle">${src}</p><div class="leaders">${leaderList('Vitórias', z.vit, 'p')}${leaderList('Pole-positions', z.pol, 'p')}${leaderList('Pódios', z.pod, 'p')}${leaderList('Vitórias por equipe', z.veq)}${leaderList('Poles por equipe', z.peq)}${leaderList('Vitórias por nação', z.nac)}</div>`;
   const ns = X.natSeason.all[+y];
@@ -1687,7 +2112,7 @@ function pageGP(id, sub = 'vitorias') {
   if (sub === 'edicoes') {
     const eds = (X.gpEditions[g.id] || []).slice().reverse();
     const tblEd = eds.length ? `<div class="table-wrap"><table class="datatable" data-sortable><thead><tr><th class="n" data-sort="n">Ano</th><th class="n" data-sort="n">Etapa</th><th>Vencedor</th><th>2º</th><th>3º</th><th>Pole-position</th></tr></thead><tbody>${
-      eds.map(rc => `<tr><td class="n"><a href="#/corrida/${rc.ano}/${rc.r}"><b>${rc.ano}</b></a></td><td class="n"><a href="#/corrida/${rc.ano}/${rc.r}">${rc.r}ª</a></td>${[0, 1, 2].map(k => `<td>${rc.pod[k] ? `${pCellAny(rc.pod[k].pid)}${rc.pod[k].cid ? ` <span class="muted small">${esc(cRawName(rc.pod[k].cid))}</span>` : ''}` : '—'}</td>`).join('')}<td>${rc.pole ? `${pCellAny(rc.pole.pid)}${rc.pole.cid ? ` <span class="muted small">${esc(cRawName(rc.pole.cid))}</span>` : ''}` : '<span class="muted">—</span>'}</td></tr>`).join('')
+      eds.map(rc => `<tr><td class="n"><a href="#/corrida/${rc.ano}/${rc.r}"><b>${rc.ano}</b></a></td><td class="n"><a href="#/corrida/${rc.ano}/${rc.r}">${rc.r}ª</a></td>${[0, 1, 2].map(k => `<td>${rc.pod[k] ? `${pCellAny(rc.pod[k].pid)}${(rc.pod[k].eq || rc.pod[k].cid) ? ` <span class="muted small">${teamEngineHTML(rc.pod[k].eq || '', rc.pod[k].cid, {flag: false, z: H.Z?.[rc.ano], year: rc.ano})}</span>` : ''}` : '—'}</td>`).join('')}<td>${rc.pole ? `${pCellAny(rc.pole.pid)}${(rc.pole.eq || rc.pole.cid) ? ` <span class="muted small">${teamEngineHTML(rc.pole.eq || '', rc.pole.cid, {flag: false, z: H.Z?.[rc.ano], year: rc.ano})}</span>` : ''}` : '<span class="muted">—</span>'}</td></tr>`).join('')
     }</tbody></table></div><p class="subtitle">${eds.length} corrida(s) com resultados GP a GP. Clique no ano para abrir a página completa da corrida.</p>` : '<p class="empty">Sem corridas GP a GP registradas para este Grande Prêmio.</p>';
     return tabs + tblEd;
   }
@@ -1764,7 +2189,7 @@ function pagePiloto(id) {
       <div class="field"><div>Piloto</div><div class="${champCls(p)}">${pName(p)}</div></div>
       <div class="field"><div>Nacionalidade</div><div>${nat(p.iso, p.nac)} ${esc(countryName(p.nac))}</div></div>
       <div class="field"><div>Status</div><div>${status}</div></div>
-      ${p.eqAtual ? `<div class="field"><div>Equipe atual</div><div><b>${esc(p.eqAtual.toUpperCase())}</b></div></div>` : ''}
+      ${p.eqAtual ? `<div class="field"><div>Equipe atual</div><div><b>${teamEngineHTML(p.eqAtual, null, {flag: true})}</b></div></div>` : ''}
       ${p.equipes ? `<div class="field"><div>Equipes</div><div>${esc(p.equipes)}</div></div>` : ''}
       ${(p.helmet || p.suit) ? `<div class="field"><div>Equipamento</div><div class="drv-equip-box">${driverBodySVG(p.helmet, p.suit, 138)}${p.helmet ? helmetSVG(p.helmet, 64) : ''}</div></div>` : ''}
       <div class="field"><div>Títulos</div><div>${p.tit ? `${p.tit.length} (${p.tit.map(yLink).join(', ')})` : '—'}</div></div>
@@ -1789,7 +2214,7 @@ function pagePiloto(id) {
       <h5><b>Recordes</b></h5>${recs.length ? `<ul class="reclist">${recs.map(x => `<li><b>${esc(x.title)}</b> — ${esc(x.v)}${x.x ? ` <span class="muted">(${esc(x.x)})</span>` : ''}</li>`).join('')}</ul>` : '<p class="muted">Nenhum recorde absoluto.</p>'}
       ${seasonsAsVice.length ? `<h5>Temporadas como <b>vice</b></h5><div class="table-wrap"><table class="datatable"><thead><tr><th class="n">Ano</th><th>Campeão</th><th>Construtor vice</th><th>Motor campeão</th></tr></thead><tbody>${seasonsAsVice.map(t => `<tr><td class="n">${t.ano}</td><td>${t.cp ? pCell(t.cp) : '<span class="muted">—</span>'}</td><td>${t.vc ? cCell(t.vc) : '—'}</td><td>${t.mot ? eCell(t.mot) : '—'}</td></tr>`).join('')}</tbody></table></div>` : ''}
       ${p.tit ? `<h5>Temporadas como <b>campeão</b></h5><p>${p.tit.map(yLink).join(' · ')}</p>` : ''}
-      ${X.pS[id] ? `<h5>Temporadas no <b>top 10</b></h5><div class="table-wrap"><table class="datatable" data-sortable><thead><tr><th class="n" data-sort="n">Ano</th><th class="n" data-sort="n">Pos.</th><th data-sort="s">Equipe</th><th class="n" data-sort="n">Pts</th><th class="n" data-sort="n">V</th><th class="n" data-sort="n">P</th><th class="n" data-sort="n">Pód.</th></tr></thead><tbody>${X.pS[id].map(s => `<tr><td class="n">${yLink(s.ano)}</td><td class="n ${posCls(s.pos)}">${s.pos}º</td><td class="muted">${esc(s.eq)}</td><td class="n">${s.pts ?? '—'}</td><td class="n">${s.v || ''}</td><td class="n">${s.p || ''}</td><td class="n">${s.pod || ''}</td></tr>`).join('')}</tbody></table></div>` : ''}
+      ${X.pS[id] ? `<h5>Temporadas <b>registradas</b></h5><div class="table-wrap"><table class="datatable" data-sortable><thead><tr><th class="n" data-sort="n">Ano</th><th class="n" data-sort="n">Pos.</th><th data-sort="s">Equipe</th><th class="n" data-sort="n">Pts</th><th class="n" data-sort="n">V</th><th class="n" data-sort="n">P</th><th class="n" data-sort="n">Pód.</th></tr></thead><tbody>${X.pS[id].map(s => `<tr><td class="n">${yLink(s.ano)}</td><td class="n ${posCls(s.pos)}">${s.pos}º</td><td>${teamEngineHTML(s.eq, null, {flag: true, z: H.Z?.[s.ano], year: s.ano})}</td><td class="n">${s.pts ?? '—'}</td><td class="n">${s.v || ''}</td><td class="n">${s.p || ''}</td><td class="n">${s.pod || ''}</td></tr>`).join('')}</tbody></table></div>` : ''}
     </div>
   </div>`;
 }
@@ -1828,7 +2253,7 @@ function chasOfAll(id) {
   if (!rows.length) return '';
   const lin = rows.find(r => r.lin)?.lin || '';
   return `<h5>Chassis da equipe <b>(${rows.length})</b>${lin ? ` <span class="muted">· <a href="#/chassis/${encodeURIComponent(lin)}">linhagem completa »</a></span>` : ''}</h5><div class="table-wrap"><table class="datatable" data-sortable><thead><tr><th class="n" data-sort="n">Ano</th><th data-sort="s">Modelo / Chassi</th><th data-sort="s">Equipe</th></tr></thead><tbody>${
-    rows.map(r => `<tr class="${r.ch ? 'champrow' : ''}"><td class="n">${r.y ? yLink(r.y) : '—'}</td><td><b>${esc(r.m)}</b>${r.ch ? ' <span class="star" title="Modelo campeão mundial de construtores">★</span>' : ''}</td><td class="muted">${esc(r.t)}</td></tr>`).join('')
+    rows.map(r => `<tr class="${r.ch ? 'champrow' : ''}"><td class="n">${r.y ? yLink(r.y) : '—'}</td><td><b>${esc(r.m)}</b>${r.ch ? ' <span class="star" title="Modelo campeão mundial de construtores">★</span>' : ''}</td><td>${teamEngineHTML(r.t, id, {flag: false, z: r.y ? H.Z?.[r.y] : null, year: r.y})}</td></tr>`).join('')
   }</tbody></table></div>`;
 }
 
@@ -1853,7 +2278,7 @@ function pageConstrutor(id) {
       <div class="field"><div>Nacionalidade</div><div>${nat(c.iso, c.nac)} ${esc(countryName(c.nac))}</div></div>
       <div class="field"><div>Status</div><div>${c.camp === 'ativo' ? '<span class="ch-a">Campeão — em atividade</span>' : c.camp === 'ex' ? '<span class="ch-x">Campeão — não ativo</span>' : isActiveCons(c) ? '<span class="act-cur">Construtor ativo no grid atual da F1</span>' : 'Sem título de construtores'}</div></div>
       ${c.sede || ficha?.sede ? `<div class="field"><div>Sede</div><div>${esc(cap(c.sede || ficha.sede))}</div></div>` : ''}
-      ${c.motorAtual ? `<div class="field"><div>Motor</div><div>${esc(c.motorAtual)}</div></div>` : ''}
+      ${c.motorAtual ? `<div class="field"><div>Motor</div><div>${resolveEid(c.motorAtual) ? eLink(resolveEid(c.motorAtual)) : esc(fmtEngName(c.motorAtual))}</div></div>` : ''}
       ${c.pilotosAtuais ? `<div class="field"><div>Pilotos atuais</div><div>${esc(c.pilotosAtuais)}</div></div>` : ''}
       <div class="field"><div>Vitórias</div><div>${c.v || 0}${X.rankC.v[id] ? ` · ${ord(X.rankC.v[id])} no ranking` : ''}</div></div>
       <div class="field"><div>Pole-positions</div><div>${c.p || 0}${X.rankC.p[id] ? ` · ${ord(X.rankC.p[id])} no ranking` : ''}</div></div>
@@ -1873,7 +2298,7 @@ function pageConstrutor(id) {
     <div><h5>Pódios e poles por <b>Grande Prêmio</b></h5>${byGP.length ? `<div class="table-wrap"><table class="datatable" data-sortable><thead><tr><th data-sort="s">GP</th><th class="n" data-sort="n">Pódios*</th><th class="n" data-sort="n">1º</th><th class="n" data-sort="n">2º</th><th class="n" data-sort="n">3º</th><th class="n" data-sort="n">Poles</th></tr></thead><tbody>${byGP.map(x => `<tr><td>${gCell(x.g)}</td><td class="n"><b>${x.pod || ''}</b></td><td class="n">${x.p1 || ''}</td><td class="n">${x.p2 || ''}</td><td class="n">${x.p3 || ''}</td><td class="n">${x.p || ''}</td></tr>`).join('')}</tbody></table></div><p class="small muted">* Pódios por GP contados a partir dos resultados corrida a corrida.</p>` : '<p class="muted">Sem pódios ou poles por GP registradas.</p>'}</div>
     <div><h5><b>Recordes</b></h5>${recs.length ? `<ul class="reclist">${recs.map(x => `<li><b>${esc(x.title)}</b> — ${esc(x.v)}${x.x ? ` <span class="muted">(${esc(x.x)})</span>` : ''}</li>`).join('')}</ul>` : '<p class="muted">Nenhum recorde absoluto.</p>'}
     ${chasOfAll(id)}
-    ${X.cS[id] ? `<h5>Temporadas nos <b>construtores</b></h5><div class="table-wrap"><table class="datatable" data-sortable><thead><tr><th class="n" data-sort="n">Ano</th><th class="n" data-sort="n">Pos.</th><th data-sort="s">Equipe</th><th class="n" data-sort="n">Pts</th></tr></thead><tbody>${X.cS[id].map(s => `<tr><td class="n">${yLink(s.ano)}</td><td class="n ${posCls(s.pos)}">${s.pos}º</td><td class="muted">${esc(s.nome)}</td><td class="n">${s.pts ?? '—'}</td></tr>`).join('')}</tbody></table></div>` : ''}
+    ${X.cS[id] ? `<h5>Temporadas nos <b>construtores</b></h5><div class="table-wrap"><table class="datatable" data-sortable><thead><tr><th class="n" data-sort="n">Ano</th><th class="n" data-sort="n">Pos.</th><th data-sort="s">Equipe</th><th class="n" data-sort="n">Pts</th></tr></thead><tbody>${X.cS[id].map(s => `<tr><td class="n">${yLink(s.ano)}</td><td class="n ${posCls(s.pos)}">${s.pos}º</td><td>${teamEngineHTML(s.nome, id, {flag: false, z: H.Z?.[s.ano], year: s.ano})}</td><td class="n">${s.pts ?? '—'}</td></tr>`).join('')}</tbody></table></div>` : ''}
     ${years.length && !X.cS[id] ? `<h5>Temporadas em <b>destaque</b></h5><div class="table-wrap"><table class="datatable"><thead><tr><th class="n">Ano</th><th>Posição</th><th>Motor campeão</th></tr></thead><tbody>${years.reverse().map(t => `<tr><td class="n">${t.ano}</td><td>${t.cc === id ? '<b class="ch-a">Campeão</b>' : 'Vice-campeão'}</td><td>${t.mot ? eCell(t.mot) : '—'}</td></tr>`).join('')}</tbody></table></div>` : ''}</div>
   </div>`;
 }
@@ -2338,7 +2763,7 @@ function pageFicha(id) {
   const ids = Object.keys(X.allFichas).sort((a, b) => (X.allFichas[b].tc || 0) - (X.allFichas[a].tc || 0) || (X.allFichas[b].v || 0) - (X.allFichas[a].v || 0) || X.allFichas[a].nome.localeCompare(X.allFichas[b].nome, 'pt'));
   const i = ids.indexOf(id);
   const nm = k => X.allFichas[k]?.nome || k;
-  setChrome(f.nome, ids[i - 1] && {href: `#/ficha/${ids[i - 1]}`, text: cap(nm(ids[i - 1]))}, ids[i + 1] && {href: `#/ficha/${ids[i + 1]}`, text: cap(nm(ids[i + 1]))}, 'arquivo');
+  setChrome(fmtConsName(f.nome), ids[i - 1] && {href: `#/ficha/${ids[i - 1]}`, text: fmtConsName(nm(ids[i - 1]))}, ids[i + 1] && {href: `#/ficha/${ids[i + 1]}`, text: fmtConsName(nm(ids[i + 1]))}, 'arquivo');
   const T = Object.fromEntries((H.T || []).map(t => [t.ano, t]));
   const c = X.C[id];
   const row = ([y, mod, pos, L, pts]) => {
@@ -2411,7 +2836,7 @@ function pageCorrida(y, round) {
     const p = X.P[slot.pid];
     const badge = p ? pBadge(slot.pid, 'lg') : `<span class="badge lg" style="--c:#176AC7"><span>${esc(String(slot.pid).slice(0, 2).toUpperCase())}</span></span>`;
     const sig = p ? sigImg(p, 'rp-sig') : '';
-    const teamTxt = slot.cid ? cLinkAny(slot.cid) : (slot.eq ? esc(slot.eq) : '—');
+    const teamTxt = (slot.eq || slot.cid) ? teamEngineHTML(slot.eq || '', slot.cid, {flag: false, z: H.Z?.[rc.ano], year: rc.ano}) : '—';
     return `<div class="rp-slot rp-p${pos}">
       <div class="rp-top">${badge}${sig}</div>
       <div class="rp-step">
@@ -2432,7 +2857,7 @@ function pageCorrida(y, round) {
   const carImg = D?.carros?.gal?.[rc.ano]?.[0];
   const reg = regOf(rc.ano);
   const poleHtml = rc.pole
-    ? `${pCellAny(rc.pole.pid)}${rc.pole.cid ? `<br><span class="small">${cLinkAny(rc.pole.cid)}</span>` : ''}`
+    ? `${pCellAny(rc.pole.pid)}${(rc.pole.eq || rc.pole.cid) ? `<br><span class="small">${teamEngineHTML(rc.pole.eq || '', rc.pole.cid, {flag: false, z: H.Z?.[rc.ano], year: rc.ano})}</span>` : ''}`
     : '<span>Não registrada</span>';
   const infoBox = `<aside class="race-infobox">
     <div class="ri-head">${rc.seq}º Grande Prêmio registrado</div>
@@ -4514,14 +4939,14 @@ const DEFAULT_S25 = {
   teams: [
     {id:'ferrari', nome:'FERRARI', cor:'#DC0000', nac:'ITA'},
     {id:'aston-martin', nome:'ASTON MARTIN', cor:'#006F62', nac:'GBR'},
-    {id:'haas', nome:'HAAS', cor:'#787878', nac:'EUA'},
+    {id:'haas', nome:'HAAS', motor:'Ferrari', cor:'#787878', nac:'EUA'},
     {id:'toyota', nome:'TOYOTA', cor:'#CC0000', nac:'JAP'},
-    {id:'red-bull', nome:'RED BULL', cor:'#1E41FF', nac:'AUT'},
-    {id:'sauber', nome:'SAUBER', cor:'#D62828', nac:'SUI'},
-    {id:'alpine', nome:'ALPINE', cor:'#0090FF', nac:'FRA'},
-    {id:'alphatauri', nome:'ALPHATAURI', cor:'#4E7C9B', nac:'ITA'},
-    {id:'williams', nome:'WILLIAMS', cor:'#002B5C', nac:'GBR'},
-    {id:'mclaren', nome:'MCLAREN', cor:'#FF8700', nac:'GBR'}
+    {id:'red-bull', nome:'RED BULL', motor:'Honda', cor:'#1E41FF', nac:'AUT'},
+    {id:'sauber', nome:'SAUBER', motor:'Ferrari', cor:'#D62828', nac:'SUI'},
+    {id:'alpine', nome:'ALPINE', motor:'Renault', cor:'#0090FF', nac:'FRA'},
+    {id:'alphatauri', nome:'ALPHATAURI', motor:'Honda', cor:'#4E7C9B', nac:'ITA'},
+    {id:'williams', nome:'WILLIAMS', motor:'Toyota', cor:'#002B5C', nac:'GBR'},
+    {id:'mclaren', nome:'MCLAREN', motor:'Renault', cor:'#FF8700', nac:'GBR'}
   ],
   drivers: [
     {id:'arturo', nome:'M. Arturo', nac:'ARG', team:'ferrari'},
@@ -4641,7 +5066,9 @@ function pageTemporada2025(sub = '', param = null) {
   };
   const teamBadge = tid => {
     const t = C.tMap.get(tid);
-    return t ? `<span class="s25-tbar" style="--tc:${esc(t.cor)}">${esc(t.nome.toUpperCase())}</span>` : '—';
+    if (!t) return '—';
+    const raw = t.motor ? `${t.nome} ${t.motor}` : (X.C?.[t.id]?.motorAtual ? `${t.nome} ${X.C[t.id].motorAtual}` : t.nome);
+    return `<span class="s25-tbar" style="--tc:${esc(t.cor)}">${teamEngineHTML(raw, t.id, {flag: false, year: 2025})}</span>`;
   };
   const topTabs = seasonTabs('temporada-2025') + `<div class="alpha" style="margin-bottom:12px">${subs.map(([k, l]) => `<a href="#/temporada-2025${k ? '/' + k : ''}" class="${k === cur ? 'Fav' : ''}">${l}</a>`).join('')}</div>`;
 
