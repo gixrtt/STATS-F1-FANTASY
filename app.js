@@ -16,7 +16,7 @@ const store = {
   },
   set(k, v) {
     MEM.set(k, v);
-    try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {}
+    try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; }
   },
   del(k) {
     MEM.delete(k);
@@ -31,7 +31,97 @@ const X = {}; // índices
 /* ---------------- ÍNDICES ---------------- */
 function index(data) {
   H = data;
-  // Garante fichas completas e status ativo (verde) para os 4 pilotos do grid 2025
+  // Remapeamento auxiliar de ID de piloto em todas as estruturas de H e D
+  const remapDriverId = (oldId, newId) => {
+    if (!oldId || !newId || oldId === newId) return;
+    for (const z of Object.values(H.Z || {})) {
+      for (const row of z.d || []) if (row[0] === oldId) row[0] = newId;
+      for (const r of z.r || []) {
+        for (const sl of r.pod || []) if (sl && sl[0] === oldId) sl[0] = newId;
+        if (r.pole && r.pole[0] === oldId) r.pole[0] = newId;
+      }
+      for (const k of ['vit', 'pol', 'pod']) {
+        if (!Array.isArray(z[k])) continue;
+        const m = new Map();
+        for (const [pid, n] of z[k]) {
+          const id2 = pid === oldId ? newId : pid;
+          m.set(id2, (m.get(id2) || 0) + (+n || 0));
+        }
+        z[k] = [...m.entries()];
+      }
+    }
+    for (const t of H.T || []) {
+      if (t.cp === oldId) t.cp = newId;
+      if (t.vp === oldId) t.vp = newId;
+    }
+    for (const g of H.G || []) {
+      for (const k of ['vit', 'pol']) {
+        if (!Array.isArray(g[k])) continue;
+        const m = new Map();
+        for (const [pid, n] of g[k]) {
+          const id2 = pid === oldId ? newId : pid;
+          m.set(id2, (m.get(id2) || 0) + (+n || 0));
+        }
+        g[k] = [...m.entries()];
+      }
+    }
+    if (Array.isArray(H.RP)) {
+      for (const [, cats] of H.RP) for (const [, items] of cats || []) for (const it of items || []) {
+        if (it.r === oldId) it.r = newId;
+        if (it.r2 === oldId) it.r2 = newId;
+      }
+    }
+    if (D?.fichas) {
+      for (const f of Object.values(D.fichas)) {
+        for (const row of f.anos || []) {
+          for (const d of row[3] || []) if (d[1] === oldId) d[1] = newId;
+        }
+      }
+    }
+  };
+  X.remapDriverId = remapDriverId;
+
+  // Unifica qualquer duplicata de Bennoit FIGGULER (figguler / figuler / figguller / benoit-figguler) em 1 única ficha
+  const isFigguler = p => {
+    const sn = norm(p?.s || '').replace(/\s+/g, '');
+    const idn = norm(p?.id || '');
+    return /^figg?ul+er$/.test(sn) || /figg?ul+er/.test(idn);
+  };
+  const figs = (H.P || []).filter(isFigguler);
+  if (figs.length > 1) {
+    // Prefere a ficha editada pelo usuário ou a que já tem mais estatísticas históricas
+    figs.sort((a, b) => (b._edited ? 1 : 0) - (a._edited ? 1 : 0) || ((b.gp || 0) + (b.v || 0) * 5 + (b.pod || 0) * 2) - ((a.gp || 0) + (a.v || 0) * 5 + (a.pod || 0) * 2) || (a.id === 'figguler' ? -1 : 1));
+    const keep = figs[0];
+    for (let i = 1; i < figs.length; i++) {
+      const dup = figs[i];
+      for (const k of ['gp', 'v', 'p', 'pod', 'vn', 'pn', 'podn']) {
+        const mx = Math.max(keep[k] || 0, dup[k] || 0);
+        if (mx) keep[k] = mx;
+      }
+      if (dup.tit?.length) keep.tit = [...new Set([...(keep.tit || []), ...dup.tit])].sort((a, b) => a - b);
+      if (dup.vice?.length) keep.vice = [...new Set([...(keep.vice || []), ...dup.vice])].sort((a, b) => a - b);
+      if (!keep.avatar && dup.avatar) keep.avatar = dup.avatar;
+      if (!keep.helmet && dup.helmet) keep.helmet = dup.helmet;
+      if (!keep.suit && dup.suit) keep.suit = dup.suit;
+      if (!keep.eqAtual && dup.eqAtual) keep.eqAtual = dup.eqAtual;
+      if (!keep.equipes && dup.equipes) keep.equipes = dup.equipes;
+      else if (dup.equipes && keep.equipes && !norm(keep.equipes).includes(norm(dup.equipes))) keep.equipes = `${keep.equipes}, ${dup.equipes}`;
+      if (!keep.camp && dup.camp) keep.camp = dup.camp;
+      if (dup.ativo && !keep._edited) keep.ativo = true;
+      remapDriverId(dup.id, keep.id);
+    }
+    const dropIds = new Set(figs.slice(1).map(x => x.id));
+    H.P = H.P.filter(p => !dropIds.has(p.id) || p === keep);
+    if (!keep._edited) {
+      keep.n = 'Bennoit';
+      keep.s = 'FIGGULER';
+      if (!keep.nac) keep.nac = 'FRA';
+      if (!keep.iso) keep.iso = 'fr';
+      if (!keep.eqAtual) keep.eqAtual = 'SAUBER';
+    }
+  }
+
+  // Garante fichas completas e status ativo (verde) para os 4 pilotos do grid 2025 (sem sobrescrever edições manuais)
   const ENSURE_2025_P = [
     {id:'vincel', n:'Hugh', s:'VINCEL', nac:'GBR', iso:'gb', ativo:true, eqAtual:'ALPINE', equipes:'ALPINE (2025)', gp:0, v:0, p:0, pod:0, helmet:{base:'#0090FF', stripe:'#FF4D94', visor:'#111827', style:'classic', num:''}, suit:{main:'#0090FF', sec:'#111827', accent:'#FF4D94', gloves:'#111827', boots:'#111827', style:'classic'}},
     {id:'hyan-smith', n:'Hyan', s:'SMITH', nac:'NZL', iso:'nz', ativo:true, eqAtual:'ALPINE', equipes:'ALPINE (2025)', gp:0, v:0, p:0, pod:0, helmet:{base:'#0090FF', stripe:'#FFFFFF', visor:'#111827', style:'diagonal', num:''}, suit:{main:'#0090FF', sec:'#111827', accent:'#FFFFFF', gloves:'#111827', boots:'#111827', style:'classic'}},
@@ -39,22 +129,32 @@ function index(data) {
     {id:'sampieri', n:'Fillipo', s:'SAMPIERI', nac:'ITA', iso:'it', ativo:true, eqAtual:'SAUBER', equipes:'SAUBER (2025)', gp:0, v:0, p:0, pod:0, helmet:{base:'#D62828', stripe:'#16A34A', visor:'#111827', style:'classic', num:''}, suit:{main:'#D62828', sec:'#111827', accent:'#FFFFFF', gloves:'#D62828', boots:'#111827', style:'chest'}}
   ];
   for (const ep of ENSURE_2025_P) {
-    const found = H.P.find(p => p.id === ep.id || (norm(p.s || '') === norm(ep.s) && norm(p.n || '').startsWith(norm(ep.n)[0])));
+    const found = H.P.find(p =>
+      p.id === ep.id ||
+      (ep.id === 'figguler' && isFigguler(p)) ||
+      (norm(p.s || '') === norm(ep.s) && norm(p.n || '').startsWith(norm(ep.n)[0]))
+    );
     if (!found) {
       H.P.push({...ep});
-    } else {
+    } else if (!found._edited) {
       found.ativo = true;
       if (!found.eqAtual) found.eqAtual = ep.eqAtual;
       if (!found.iso) found.iso = ep.iso;
+      if (!found.helmet) found.helmet = {...ep.helmet};
+      if (!found.suit) found.suit = {...ep.suit};
     }
   }
   X.P = Object.fromEntries(H.P.map(p => [p.id, p]));
-  // Pilotos ativos no grid atual da F1 (2025 — exclui explicitamente Leonor Smith; inclui H. Smith da Alpine)
+  // Pilotos ativos no grid atual da F1 (2025 — exclui explicitamente Leonor Smith; respeita edições manuais do Editor)
   X.activeP = new Set();
   for (const p of H.P) {
     const fn = norm(p.n || '').trim();
     const sn = norm(p.s || '').trim();
     if (fn === 'leonor' && sn === 'smith') continue;
+    if (p._edited) {
+      if (p.camp === 'ativo' || p.ativo) X.activeP.add(p.id);
+      continue;
+    }
     const isHSmith = sn === 'smith' && fn.startsWith('h');
     if (p.camp === 'ativo' || p.ativo || GRID_2025_SURNAMES.has(sn) || isHSmith) X.activeP.add(p.id);
   }
@@ -135,6 +235,10 @@ function index(data) {
     const isInit = toks.length >= 2 && toks[0].length === 1;
     const init = toks[0][0];
     const surRest = toks.slice(1).join(' ');
+    if (/figg?ul+er/.test(cleaned)) {
+      const fg = H.P.find(p => /figg?ul+er/.test(norm(p.s || '')) || /figg?ul+er/.test(norm(p.id || '')));
+      if (fg) return fg.id;
+    }
     // 1. Exact full name match
     for (const p of H.P) {
       const fn = norm(p.n || '').trim(), sn = norm(p.s || '').trim();
@@ -153,7 +257,9 @@ function index(data) {
     return String(rawName).trim();
   };
   H.Z ??= {};
+  H._v14Merged ??= {};
   for (const [yStr, rows] of Object.entries(FULL_DRIVER_STANDINGS)) {
+    if (H._v14Merged[yStr]) continue;
     const z = (H.Z[yStr] ??= {src: 'folha', d: [], c: []});
     const origD = Array.isArray(z.d) ? z.d.slice() : [];
     const maxPos = Math.max(origD.length, ...rows.map(r => r[0]));
@@ -179,6 +285,7 @@ function index(data) {
       }
     }
     z.d = nextD;
+    H._v14Merged[yStr] = true;
   }
   for (const [y, z] of Object.entries(H.Z || {})) {
     (z.d || []).forEach(([id, eq, pts], i) => (X.pS[id] ??= []).push({ano: +y, pos: i + 1, eq, pts, v: (z.vit || []).find(x => x[0] === id)?.[1] || 0, p: (z.pol || []).find(x => x[0] === id)?.[1] || 0, pod: (z.pod || []).find(x => x[0] === id)?.[1] || 0}));
@@ -2463,18 +2570,23 @@ function edToast(msg, isErr = false) {
 }
 
 function edPersist(which = 'H', msg = 'Alterações salvas no site!') {
+  let savedDisk = true;
   if (which === 'H' || which === 'both') {
-    store.set('sff1.edit.H', H);
+    if (!store.set('sff1.edit.H', H)) savedDisk = false;
     X.dirtyH = true;
   }
   if ((which === 'D' || which === 'both') && D) {
-    store.set('sff1.edit.D', D);
+    if (!store.set('sff1.edit.D', D)) savedDisk = false;
     X.dirtyD = true;
   }
   index(H);
-  $('#leagueSeason').textContent = `1950–${X.lastYear.ano}`;
-  $('#leagueUpdated').textContent = `${H.P.length} pilotos · ${H.G.length} GPs`;
-  edToast(msg);
+  const ls = $('#leagueSeason'); if (ls && X.lastYear) ls.textContent = `1950–${X.lastYear.ano}`;
+  const lu = $('#leagueUpdated'); if (lu) lu.textContent = `${H.P.length} pilotos · ${H.G.length} GPs`;
+  if (!savedDisk) {
+    edToast('Salvo na sessão, mas o espaço do navegador lotou! Clique em "⬇ Baixar historia.json" para gravar no arquivo.', true);
+  } else {
+    edToast(msg);
+  }
 }
 
 function edDownload(obj, filename) {
@@ -2558,11 +2670,11 @@ function edPilotosHTML() {
       </div>
       <div class="ed-items">${list.map(p => `<button type="button" class="ed-item ${cur?.id === p.id ? 'on' : ''}" data-ed-sel="${esc(p.id)}"><span>${flg(p.iso, p.nac)}${pName(p)}</span><small>${p.v || 0}V · ${p.pod || 0}Pód</small></button>`).join('')}</div>
     </aside>
-    <form id="edForm" class="ed-form" data-kind="piloto">
+    <form id="edForm" class="ed-form" novalidate data-kind="piloto">
       ${cur ? `<h4>Editar piloto: <b>${pName(cur)}</b> <a class="small" href="#/piloto/${esc(cur.id)}">ver página »</a></h4>
       <input type="hidden" name="origId" value="${esc(cur.id)}">
       <div class="ed-grid">
-        <label>Nome<input name="n" value="${esc(cur.n || '')}" required></label>
+        <label>Nome<input name="n" value="${esc(cur.n || '')}"></label>
         <label>Sobrenome (CAIXA ALTA)<input name="s" value="${esc(cur.s || '')}" required></label>
         <label>ID (slug)<input name="id" value="${esc(cur.id)}" required></label>
         <label>Nacionalidade<select name="nac">${nacs.map(c => `<option value="${esc(c)}" ${cur.nac === c ? 'selected' : ''}>${esc(c)} — ${esc(countryName(c))}</option>`).join('')}</select></label>
@@ -2654,7 +2766,7 @@ function edConstrutoresHTML() {
       </div>
       <div class="ed-items">${list.map(c => `<button type="button" class="ed-item ${cur?.id === c.id ? 'on' : ''}" data-ed-sel="${esc(c.id)}"><span>${flg(c.iso, c.nac)}${esc(c.nome)}</span><small>${c.v || 0}V · ${c.p || 0}P</small></button>`).join('')}</div>
     </aside>
-    <form id="edForm" class="ed-form" data-kind="construtor">
+    <form id="edForm" class="ed-form" novalidate data-kind="construtor">
       ${cur ? `<h4>Editar construtor: <b>${esc(cur.nome)}</b> <a class="small" href="#/construtor/${esc(cur.id)}">ver página »</a></h4>
       <input type="hidden" name="origId" value="${esc(cur.id)}">
       <div class="ed-grid">
@@ -2715,7 +2827,7 @@ function edTemporadasHTML() {
       </div>
       <div class="ed-items">${list.map(x => `<button type="button" class="ed-item ${curY === x.ano ? 'on' : ''}" data-ed-sel="${x.ano}"><span><b>${x.ano}</b></span><small>${H.Z?.[x.ano]?.r?.length || 0} GP a GP</small></button>`).join('')}</div>
     </aside>
-    <form id="edForm" class="ed-form" data-kind="temporada">
+    <form id="edForm" class="ed-form" novalidate data-kind="temporada">
       ${t ? `<h4>Editar temporada <b>${t.ano}</b> <a class="small" href="#/temporada/${t.ano}">ver página »</a></h4>
       <input type="hidden" name="ano" value="${t.ano}">
       <div class="ed-grid">
@@ -2780,7 +2892,7 @@ function edGPsHTML() {
       </div>
       <div class="ed-items">${list.map(g => `<button type="button" class="ed-item ${cur?.id === g.id ? 'on' : ''}" data-ed-sel="${esc(g.id)}"><span>${flg(g.iso, '', g.nome)}${esc(gName(g))}</span><small>${g.n} ed.</small></button>`).join('')}</div>
     </aside>
-    <form id="edForm" class="ed-form" data-kind="gp">
+    <form id="edForm" class="ed-form" novalidate data-kind="gp">
       ${cur ? `<h4>Editar Grande Prêmio: <b>${esc(cur.nome)}</b> <a class="small" href="#/gp/${esc(cur.id)}">ver página »</a></h4>
       <input type="hidden" name="origId" value="${esc(cur.id)}">
       <div class="ed-grid">
@@ -2813,7 +2925,7 @@ function edMotoresHTML() {
       </div>
       <div class="ed-items">${list.map(e => `<button type="button" class="ed-item ${cur?.id === e.id ? 'on' : ''}" data-ed-sel="${esc(e.id)}"><span>${flg(e.iso, e.nac)}${esc(e.nome)}</span><small>${e.v || 0}V</small></button>`).join('')}</div>
     </aside>
-    <form id="edForm" class="ed-form" data-kind="motor">
+    <form id="edForm" class="ed-form" novalidate data-kind="motor">
       ${cur ? `<h4>Editar motor: <b>${esc(cur.nome)}</b> <a class="small" href="#/motor/${esc(cur.id)}">ver página »</a></h4>
       <input type="hidden" name="origId" value="${esc(cur.id)}">
       <div class="ed-grid">
@@ -2839,7 +2951,7 @@ function edRecordesHTML() {
     <button type="button" class="btn-small ${isP ? '' : 'ghost'}" data-ed-rec="RP">Recordes de Pilotos</button>
     <button type="button" class="btn-small ${!isP ? '' : 'ghost'}" data-ed-rec="RC">Recordes de Construtores</button>
   </div>
-  <form id="edForm" class="ed-form" data-kind="recordes">
+  <form id="edForm" class="ed-form" novalidate data-kind="recordes">
     <input type="hidden" name="recKind" value="${isP ? 'RP' : 'RC'}">
     ${groups.map(([grp, cats], gi) => `<fieldset class="ed-recgrp"><legend><b>${esc(grp)}</b></legend>
       ${cats.map(([title, items], ci) => `<div class="ed-reccat">
@@ -2858,7 +2970,7 @@ function edRecordesHTML() {
 
 function edNacoesHTML() {
   const codes = Object.keys(H.PAIS || {}).sort((a, b) => countryName(a).localeCompare(countryName(b), 'pt'));
-  return `<form id="edForm" class="ed-form" data-kind="nacoes">
+  return `<form id="edForm" class="ed-form" novalidate data-kind="nacoes">
     <h4>Nações e bandeiras <button type="button" class="btn-small ghost" id="edAddNac">+ Nova nação</button></h4>
     <div class="table-wrap"><table class="datatable ed-tbl" id="edTblNac"><thead><tr><th>Código (3 letras)</th><th>Nome do país</th><th>ISO bandeira (2 letras)</th><th>Prévia</th><th></th></tr></thead><tbody>
       ${codes.map(c => `<tr><td><input data-f="code" value="${esc(c)}" style="width:76px;text-transform:uppercase"></td><td><input data-f="name" value="${esc(H.PAIS[c] || '')}"></td><td><input data-f="iso" value="${esc(H.ISO?.[c] || '')}" style="width:64px"></td><td class="c">${flg(H.ISO?.[c], c)}</td><td><button type="button" class="ed-x" title="Remover">✕</button></td></tr>`).join('')}
@@ -2876,7 +2988,7 @@ function edArquivoHTML() {
     <button type="button" class="btn-small ${sub === 'fia' ? '' : 'ghost'}" data-ed-arq="fia">Corpo técnico da FIA</button>
   </div>`;
   if (sub === 'fia') {
-    return subBar + `<form id="edForm" class="ed-form" data-kind="arq-fia">
+    return subBar + `<form id="edForm" class="ed-form" novalidate data-kind="arq-fia">
       <h4>Corpo técnico da FIA <button type="button" class="btn-small ghost" id="edAddFia">+ Cargo</button></h4>
       <div class="table-wrap"><table class="datatable ed-tbl" id="edTblFia"><thead><tr><th>Cargo</th><th>Nome</th><th>Período</th><th></th></tr></thead><tbody>
         ${(D.fia || []).map(f => `<tr><td><input data-f="cargo" value="${esc(f.cargo || '')}"></td><td><input data-f="n" value="${esc(f.n || '')}"></td><td><input data-f="a" value="${esc(f.a || '')}" style="width:110px"></td><td><button type="button" class="ed-x">✕</button></td></tr>`).join('')}
@@ -2890,7 +3002,7 @@ function edArquivoHTML() {
   const h = D.hist?.[cy] || {t: '', cal: []};
   return subBar + `<div class="ed-split">
     <aside class="ed-list"><div class="ed-items">${ys.map(y => `<button type="button" class="ed-item ${cy === y ? 'on' : ''}" data-ed-sel="${y}"><span><b>${y}</b></span><small>${D.hist[y]?.cal?.length || 0} GPs</small></button>`).join('')}</div></aside>
-    <form id="edForm" class="ed-form" data-kind="arq-hist">
+    <form id="edForm" class="ed-form" novalidate data-kind="arq-hist">
       <h4>História da temporada <b>${cy}</b></h4>
       <input type="hidden" name="ano" value="${cy}">
       <div class="ed-grid">
@@ -2904,7 +3016,7 @@ function edArquivoHTML() {
 
 function edFontesHTML() {
   const list = H.meta?.fontes || [];
-  return `<form id="edForm" class="ed-form" data-kind="fontes">
+  return `<form id="edForm" class="ed-form" novalidate data-kind="fontes">
     <h4>Documentos e fontes do almanaque <button type="button" class="btn-small ghost" id="edAddFonte">+ Fonte</button></h4>
     <div class="table-wrap"><table class="datatable ed-tbl" id="edTblFontes"><thead><tr><th>Conteúdo</th><th>Arquivo</th><th>Referência</th><th></th></tr></thead><tbody>
       ${list.map(([a, b, c]) => `<tr><td><input data-f="a" value="${esc(a || '')}"></td><td><input data-f="b" value="${esc(b || '')}"></td><td><input data-f="c" value="${esc(c || '')}"></td><td><button type="button" class="ed-x">✕</button></td></tr>`).join('')}
@@ -2922,7 +3034,7 @@ function edJsonHTML() {
     ${D ? `<button type="button" class="btn-small ${tgt === 'D' ? '' : 'ghost'}" data-ed-json="D">docs.json</button>` : ''}
     <span class="muted small">Edite qualquer campo diretamente em JSON válido e clique em Salvar.</span>
   </div>
-  <form id="edForm" class="ed-form" data-kind="json">
+  <form id="edForm" class="ed-form" novalidate data-kind="json">
     <input type="hidden" name="target" value="${tgt}">
     <textarea name="raw" class="ed-json" rows="20" spellcheck="false">${esc(JSON.stringify(obj, null, 2))}</textarea>
     <div class="ed-actions"><button type="submit" class="btn-small ed-btn-save">💾 Validar e salvar JSON</button></div>
@@ -2931,13 +3043,17 @@ function edJsonHTML() {
 
 function saveEditorForm(form) {
   if (!form) return;
+  try {
   const kind = form.dataset.kind;
   const fd = new FormData(form);
   if (kind === 'piloto') {
     const origId = fd.get('origId');
-    const p = H.P.find(x => x.id === origId); if (!p) return;
+    const p = H.P.find(x => x.id === origId);
+    if (!p) { edToast('Piloto não encontrado para salvar.', true); return; }
     const newId = slugify(fd.get('id') || `${fd.get('s')}-${fd.get('n')}`);
+    if (origId && newId && origId !== newId && X.remapDriverId) X.remapDriverId(origId, newId);
     p.id = newId; p.n = String(fd.get('n') || '').trim(); p.s = String(fd.get('s') || '').trim().toUpperCase();
+    p._edited = true;
     p.nac = String(fd.get('nac') || '').trim().toUpperCase(); p.iso = H.ISO?.[p.nac] || p.iso || '';
     const camp = String(fd.get('camp') || '');
     if (camp) p.camp = camp; else delete p.camp;
@@ -3033,6 +3149,7 @@ function saveEditorForm(form) {
       return {r: rv, gp, pod, pole: pol ? [pol, epol] : null};
     }).filter(Boolean);
     if (z.r.length) z.src = 'corridas';
+    (H._v14Merged ??= {})[String(ano)] = true;
     edPersist('H', `Temporada ${ano} salva e índices recalculados!`);
     route();
   } else if (kind === 'gp') {
@@ -3113,6 +3230,9 @@ function saveEditorForm(form) {
     } catch (err) {
       edToast('JSON inválido: ' + err.message, true);
     }
+  }
+  } catch (err) {
+    edToast('Erro ao salvar: ' + err.message, true);
   }
 }
 
