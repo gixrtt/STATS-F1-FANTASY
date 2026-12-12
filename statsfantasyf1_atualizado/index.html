@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STATS FANTASY F1</title>
+<meta name="description" content="Almanaque da Fórmula 1 Fantasy: vitórias, poles, pódios, recordes, temporadas e Grandes Prêmios desde 1950.">
+<meta name="theme-color" content="#176AC7">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%23176AC7'/%3E%3Cpath d='M6 22 L14 10 H26 L24 14 H16 L15 16 H22 L20 19 H13 L11 22Z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=Archivo+Narrow:wght@500;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css?v=30">
+</head>
+<body>
+<div id="main">
+  <header id="header">
+    <div class="row-1">
+      <a href="#/" class="mainlogo" aria-label="Stats Fantasy F1 — início">
+        <svg viewBox="0 0 220 44" aria-hidden="true">
+          <path d="M4 36 L18 8 H58 L54 16 H26 L24 20 H48 L44 28 H20 L16 36Z" fill="#176AC7"/>
+          <path d="M60 36 L74 8 H86 L72 36Z" fill="#E10600"/>
+          <text x="94" y="25" font-family="Archivo, sans-serif" font-weight="800" font-size="20" fill="#176AC7" letter-spacing="1">STATS</text>
+          <text x="94" y="40" font-family="Archivo Narrow, sans-serif" font-weight="700" font-size="12" fill="#4B4B4B" letter-spacing="3.2">FANTASY F1</text>
+        </svg>
+      </a>
+      <div class="league-meta">
+        <span id="leagueName">Fórmula 1 Fantasy</span>
+        <span class="sep">·</span>
+        <span>Temporadas <b id="leagueSeason">—</b></span>
+        <span class="sep">·</span>
+        <span id="leagueUpdated" class="muted"></span>
+      </div>
+      <div class="row-1-right">
+        <a href="#/editor" id="btnEditor" class="btn-small" title="Abrir editor nativo do site">✎ Editor</a>
+        <label class="rocker" title="Modo noturno">
+          <input id="themeToggle" type="checkbox" checked>
+          <span class="switch-left">Dia</span>
+          <span class="switch-right">Noite</span>
+        </label>
+        <button class="mobmenu" id="mobMenu" type="button" aria-label="Abrir menu" aria-expanded="false"><span></span><span></span><span></span></button>
+      </div>
+    </div>
+    <nav class="row-2" aria-label="Navegação principal">
+      <ul id="mainTabs">
+        <li><a href="#/" data-tab="home" class="tab-home" aria-label="Início"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 1 1 7h2v7h4v-4h2v4h4V7h2z" fill="currentColor"/></svg></a></li>
+        <li><a href="#/estatisticas" data-tab="estatisticas">Estatísticas</a></li>
+        <li><a href="#/recordes" data-tab="recordes">Recordes</a></li>
+        <li><a href="#/temporadas" data-tab="temporadas">Temporadas</a></li>
+        <li><a href="#/gps" data-tab="gps">Grandes Prêmios</a></li>
+        <li><a href="#/pilotos" data-tab="pilotos">Pilotos</a></li>
+        <li><a href="#/construtores" data-tab="construtores">Construtores</a></li>
+        <li><a href="#/motores" data-tab="motores">Motores</a></li>
+        <li><a href="#/nacoes" data-tab="nacoes">Nações</a></li>
+        <li><a href="#/f2" data-tab="base">Base</a></li>
+        <li><a href="#/jornal" data-tab="jornal">Jornal</a></li>
+        <li><a href="#/arquivo" data-tab="arquivo">Arquivo</a></li>
+        <li><a href="#/fontes" data-tab="fontes">Fontes</a></li>
+      </ul>
+    </nav>
+    <div class="row-3">
+      <a id="navLeft" class="nav-arrow" aria-label="Anterior"></a>
+      <h1 id="pageTitle">STATS FANTASY F1</h1>
+      <a id="navRight" class="nav-arrow" aria-label="Próximo"></a>
+    </div>
+  </header>
+
+  <main id="content" tabindex="-1"></main>
+
+  <footer id="footer">
+    <nav class="footer-nav" aria-label="Rodapé">
+      <ul id="footTabs"></ul>
+    </nav>
+    <div class="bottom">
+      Almanaque amador do universo Fórmula 1 Fantasy (1950–2025). Pilotos, equipes e resultados fictícios; sem ligação com o Formula One Group ou a FIA.<br>
+      Layout inspirado no <a href="https://www.statsf1.com/pt/default.aspx" target="_blank" rel="noopener">STATS F1</a>.
+      <span class="sep">|</span> <a href="#/fontes">Fontes e notas</a>
+    </div>
+  </footer>
+</div>
+
+
+<script src="app.js?v=30"></script></body>
+</html>

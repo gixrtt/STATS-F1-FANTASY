@@ -391,8 +391,8 @@ function index(data) {
         if (dup.chassis?.length) keep.chassis = [...(keep.chassis || []), ...dup.chassis];
         remapConstructorId(dup.id, keep.id);
       }
-      const dropIds = new Set(hits.slice(1).map(x => x.id));
-      H.C = H.C.filter(c => !dropIds.has(c.id) || c === keep);
+      const dropSet = new Set(hits.slice(1));
+      H.C = H.C.filter(c => !dropSet.has(c));
       if (canonical.id && keep.id !== canonical.id && !H.C.some(c => c !== keep && c.id === canonical.id)) {
         const oldId = keep.id;
         keep.id = canonical.id;
@@ -419,7 +419,7 @@ function index(data) {
         if (!keep.cor && canonical.cor) keep.cor = canonical.cor;
         if (!keep.sede && canonical.sede) keep.sede = canonical.sede;
       }
-    } else if (canonical.createIfMissing) {
+    } else if (canonical.createIfMissing && !H.C.some(c => c.id === canonical.id)) {
       H.C.push({id: canonical.id, nome: fmtConsName(canonical.nome), nac: canonical.nac || '', iso: canonical.iso || '', cor: canonical.cor || '#176AC7', sede: canonical.sede || '', v: 0, p: 0});
     }
   };
@@ -436,11 +436,38 @@ function index(data) {
   unifyConstructor(c => /^dallara(\s+arancia)?$/.test(norm(c.nome || '').trim()) || /^dallara/.test(norm(c.id || '')), {id: 'dallara', nome: 'DALLARA', nac: 'ITA', iso: 'it', cor: '#DC2626', sede: 'Parma, Itália', createIfMissing: true});
   unifyConstructor(c => /^muller(\s+rt)?(\s+audi)?$/.test(norm(c.nome || '').trim()) || /^muller/.test(norm(c.id || '')), {id: 'muller', nome: 'MULLER', nac: 'ALE', iso: 'de', cor: '#374151', sede: 'Alemanha', createIfMissing: true});
   unifyConstructor(c => /^tyrr?ell(\s+honda)?$/.test(norm(c.nome || '').trim()) || /^tyrr?ell/.test(norm(c.id || '')), {id: 'tyrrell', nome: 'TYRRELL', nac: 'GBR', iso: 'gb', cor: '#1E40AF', sede: 'Ockham, Reino Unido', createIfMissing: true});
-  unifyConstructor(c => /^cather?ham(\s+petr.*)?$/.test(norm(c.nome || '').trim()) || /^cather?ham/.test(norm(c.id || '')), {id: 'caterham', nome: 'CATERHAM', nac: 'GBR', iso: 'gb', cor: '#15803D', sede: 'Leafield, Reino Unido', createIfMissing: true});
+  unifyConstructor(c => /^cath?erham(\s+.*)?$/.test(norm(c.nome || '').trim()) || /^cath?erham/.test(norm(c.id || '')), {id: 'caterham', nome: 'CATERHAM', nac: 'MAL', iso: 'my', cor: '#15803D', sede: 'Leafield, Reino Unido', createIfMissing: true});
   unifyConstructor(c => /^modena(\s+arancia)?$/.test(norm(c.nome || '').trim()) || /^modena/.test(norm(c.id || '')), {id: 'modena', nome: 'MODENA', nac: 'ITA', iso: 'it', cor: '#EA580C', sede: 'Modena, Itália', createIfMissing: true});
   unifyConstructor(c => /^steiermark(\s+.*)?$/.test(norm(c.nome || '').trim()) || /^steiermark/.test(norm(c.id || '')), {id: 'steiermark', nome: 'STEIERMARK', nac: 'AUT', iso: 'at', cor: '#047857', sede: 'Áustria', createIfMissing: true});
   unifyConstructor(c => /^montverdi(\s+.*)?$/.test(norm(c.nome || '').trim()) || /^montverdi/.test(norm(c.id || '')), {id: 'montverdi', nome: 'MONTVERDI', nac: 'SUI', iso: 'ch', cor: '#991B1B', sede: 'Suíça', createIfMissing: true});
   unifyConstructor(c => /^aston\s+(martin|motorsport)$/.test(norm(c.nome || '').trim()), {id: 'aston-martin', nome: 'ASTON MARTIN', nac: 'GBR', iso: 'gb', cor: '#006F62', createIfMissing: false});
+
+  // Normaliza referências antigas 'catherham' em D (linhagens, reservas, testes, carros)
+  if (D) {
+    if (Array.isArray(D.lin)) {
+      for (const grp of D.lin) {
+        if (!Array.isArray(grp)) continue;
+        for (const e of grp) {
+          if (e && e.c === 'catherham') e.c = 'caterham';
+          if (e && typeof e.n === 'string' && /catherham/i.test(e.n)) e.n = e.n.replace(/catherham/gi, 'Caterham');
+        }
+      }
+    }
+    if (D.res && typeof D.res === 'object') {
+      for (const arr of Object.values(D.res)) {
+        if (!Array.isArray(arr)) continue;
+        for (const r of arr) if (r && typeof r.eq === 'string' && /catherham/i.test(r.eq)) r.eq = r.eq.replace(/catherham/gi, 'Caterham');
+      }
+    }
+    if (D.testes && typeof D.testes === 'object') {
+      for (const arr of Object.values(D.testes)) {
+        if (!Array.isArray(arr)) continue;
+        for (const day of arr) {
+          for (const r of day?.r || []) if (r && typeof r.eq === 'string' && /catherham/i.test(r.eq)) r.eq = r.eq.replace(/catherham/gi, 'Caterham');
+        }
+      }
+    }
+  }
 
   // Padroniza TODOS os construtores em MAIÚSCULAS
   for (const c of H.C || []) {
@@ -2491,7 +2518,7 @@ function pageGP(id, sub = 'vitorias') {
   if (sub === 'edicoes') {
     const eds = (X.gpEditions[g.id] || []).slice().reverse();
     const tblEd = eds.length ? `<div class="table-wrap"><table class="datatable" data-sortable><thead><tr><th class="n" data-sort="n">Ano</th><th class="n" data-sort="n">Etapa</th><th>Vencedor</th><th>2º</th><th>3º</th><th>Pole-position</th></tr></thead><tbody>${
-      eds.map(rc => `<tr><td class="n"><a href="#/corrida/${rc.ano}/${rc.r}"><b>${rc.ano}</b></a></td><td class="n"><a href="#/corrida/${rc.ano}/${rc.r}">${rc.r}ª</a></td>${[0, 1, 2].map(k => `<td>${rc.pod[k] ? `${pCellAny(rc.pod[k].pid)}${(rc.pod[k].eq || rc.pod[k].cid) ? ` <span class="muted small">${teamEngineHTML(rc.pod[k].eq || '', rc.pod[k].cid, {flag: false, z: H.Z?.[rc.ano], year: rc.ano})}</span>` : ''}` : '—'}</td>`).join('')}<td>${rc.pole ? `${pCellAny(rc.pole.pid)}${(rc.pole.eq || rc.pole.cid) ? ` <span class="muted small">${teamEngineHTML(rc.pole.eq || '', rc.pole.cid, {flag: false, z: H.Z?.[rc.ano], year: rc.ano})}</span>` : ''}` : '<span class="muted">—</span>'}</td></tr>`).join('')
+      eds.map(rc => `<tr><td class="n"><a href="#/corrida/${rc.ano}/${rc.r}"><b>${rc.ano}</b></a></td><td class="n"><a href="#/corrida/${rc.ano}/${rc.r}">${rc.r}ª</a></td>${[0, 1, 2].map(k => `<td>${rc.pod[k] ? `${pCellAny(rc.pod[k].pid)}${(rc.pod[k].eq || rc.pod[k].cid) ? ` <span class="race-team">${teamEngineHTML(rc.pod[k].eq || '', rc.pod[k].cid, {flag: false, z: H.Z?.[rc.ano], year: rc.ano})}</span>` : ''}` : '—'}</td>`).join('')}<td>${rc.pole ? `${pCellAny(rc.pole.pid)}${(rc.pole.eq || rc.pole.cid) ? ` <span class="race-team">${teamEngineHTML(rc.pole.eq || '', rc.pole.cid, {flag: false, z: H.Z?.[rc.ano], year: rc.ano})}</span>` : ''}` : '<span class="muted">—</span>'}</td></tr>`).join('')
     }</tbody></table></div><p class="subtitle">${eds.length} corrida(s) com resultados GP a GP. Clique no ano para abrir a página completa da corrida.</p>` : '<p class="empty">Sem corridas GP a GP registradas para este Grande Prêmio.</p>';
     return tabs + tblEd;
   }

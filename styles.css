@@ -816,11 +816,14 @@ a.eng-link:hover { color: var(--blue, #176AC7); text-decoration: underline; }
 }
 .team-car-svg, .engine-icon-svg { display: block; max-width: 100%; height: auto; }
 
-/* Equipes em preto na tabela corrida a corrida das temporadas */
+/* Equipes em cor única nos pódios de corrida a corrida (temporadas, GPs e página da corrida) */
 .race-team{font-size:11.5px;color:#111;font-weight:600}
-.race-team a,.race-team .eng-link,.race-team .ch-c,.race-team .ch-x,.race-team .act-cur{color:#111!important;font-weight:600}
+.race-team a,.race-team span,.race-team .eng-link,.race-team .ch-a,.race-team .ch-c,.race-team .ch-x,.race-team .act-cur{color:#111!important;font-weight:600}
 .race-team a:hover{text-decoration:underline}
-[data-theme="dark"] .race-team,[data-theme="dark"] .race-team a,[data-theme="dark"] .race-team .eng-link,[data-theme="dark"] .race-team .ch-c,[data-theme="dark"] .race-team .ch-x,[data-theme="dark"] .race-team .act-cur{color:#f1f5f9!important}
+[data-theme="dark"] .race-team,[data-theme="dark"] .race-team a,[data-theme="dark"] .race-team span,[data-theme="dark"] .race-team .eng-link,[data-theme="dark"] .race-team .ch-a,[data-theme="dark"] .race-team .ch-c,[data-theme="dark"] .race-team .ch-x,[data-theme="dark"] .race-team .act-cur{color:#f1f5f9!important}
+.rp-team,.rp-team a,.rp-team span,.rp-team .eng-link,.rp-team .ch-a,.rp-team .ch-c,.rp-team .ch-x,.rp-team .act-cur,
+[data-theme="dark"] .rp-team,[data-theme="dark"] .rp-team a,[data-theme="dark"] .rp-team span,[data-theme="dark"] .rp-team .eng-link,[data-theme="dark"] .rp-team .ch-a,[data-theme="dark"] .rp-team .ch-c,[data-theme="dark"] .rp-team .ch-x,[data-theme="dark"] .rp-team .act-cur{color:#f0f6ff!important;font-weight:600}
+.ri-pole .small,.ri-pole .small a,.ri-pole .small span,.ri-pole .small .eng-link,.ri-pole .small .ch-a,.ri-pole .small .ch-c,.ri-pole .small .ch-x,.ri-pole .small .act-cur{color:var(--ice)!important;font-weight:600}
 
 /* ==================== v22 — LOGOS DE EQUIPES E VERSÃO MOBILE APRIMORADA ==================== */
 .badge-logo{background:#fff!important;padding:6px!important;border:1.5px solid var(--soft-rule,#d8e0ea)}
