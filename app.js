@@ -537,12 +537,15 @@ function index(data) {
   // nações
   X.N = {};
   for (const p of H.P) {
-    const n = X.N[p.nac] ??= {code: p.nac, iso: p.iso, pilotos: 0, venc: 0, v: 0, p: 0, pod: 0, gp: 0, camp: 0, vice: 0, cons: 0, vc: 0, pc: 0};
+    const n = X.N[p.nac] ??= {code: p.nac, iso: p.iso, pilotos: 0, venc: 0, v: 0, p: 0, pod: 0, gp: 0, tit: 0, camp: 0, vice: 0, cons: 0, vc: 0, pc: 0};
     n.pilotos++; if (p.v) n.venc++;
     n.v += p.v || 0; n.p += p.p || 0; n.pod += p.pod || 0; n.gp += p.gp || 0;
-    if (p.camp) n.camp++; n.vice += (p.vice || []).length;
+    const tCount = (p.tit || []).length;
+    n.tit += tCount;
+    if (tCount || p.camp) n.camp++;
+    n.vice += (p.vice || []).length;
   }
-  for (const c of H.C) { const n = X.N[c.nac] ??= {code: c.nac, iso: c.iso, pilotos: 0, venc: 0, v: 0, p: 0, pod: 0, gp: 0, camp: 0, vice: 0, cons: 0, vc: 0, pc: 0}; n.cons++; n.vc += c.v || 0; n.pc += c.p || 0; }
+  for (const c of H.C) { const n = X.N[c.nac] ??= {code: c.nac, iso: c.iso, pilotos: 0, venc: 0, v: 0, p: 0, pod: 0, gp: 0, tit: 0, camp: 0, vice: 0, cons: 0, vc: 0, pc: 0}; n.cons++; n.vc += c.v || 0; n.pc += c.p || 0; }
   // recordes por entidade
   X.recOf = {};
   for (const [grp, list] of [['Pilotos', H.RP], ['Construtores', H.RC]]) for (const [, cats] of list) for (const [title, items] of cats) for (const it of items) (X.recOf[it.r] ??= []).push({grp, title, ...it});
@@ -2005,7 +2008,7 @@ const STAT_CATS = [
   ['Pilotos', [['campeoes', 'Campeões do mundo'], ['vitorias', 'Vitórias'], ['poles', 'Pole-positions'], ['podios', 'Pódios'], ['gps', 'Grandes Prêmios disputados'], ['vices', 'Vice-campeonatos'], ['pct-vitorias', '% de vitórias'], ['gp-nacional-vitorias', 'Vitórias em GP nacional'], ['gp-nacional-poles', 'Poles em GP nacional'], ['gp-nacional-podios', 'Pódios em GP nacional']]],
   ['Construtores', [['con-campeoes', 'Campeões do mundo'], ['con-vitorias', 'Vitórias'], ['con-poles', 'Pole-positions'], ['con-podios', 'Pódios'], ['con-vices', 'Vice-campeonatos']]],
   ['Motores', [['mot-vitorias', 'Vitórias (desde 1960)'], ['mot-poles', 'Pole-positions'], ['mot-podios', 'Pódios'], ['mot-titulos', 'Títulos de construtores']]],
-  ['Nações', [['nac-vitorias', 'Vitórias'], ['nac-pilotos', 'Pilotos']]]
+  ['Nações', [['nac-campeoes', 'Campeões do mundo'], ['nac-vitorias', 'Vitórias'], ['nac-podios', 'Pódios'], ['nac-pilotos', 'Pilotos']]]
 ];
 function pageEstatisticas(cat = 'vitorias') {
   const all = STAT_CATS.flatMap(([g, l]) => l.map(x => [...x, g])); const cur = all.find(x => x[0] === cat) || all[0];
@@ -2050,7 +2053,9 @@ function pageEstatisticas(cat = 'vitorias') {
     case 'mot-poles': rows = H.E.filter(e => e.p).map(e => ({who: eCell(e.id), v: e.p, extra: ''})); cols = ['Poles', '']; note = 'Pole-positions por motor contabilizadas a partir das corridas GP a GP'; break;
     case 'mot-podios': rows = H.E.filter(e => e.pod).map(e => ({who: eCell(e.id), v: e.pod, extra: e.v ? `${e.v} vitória(s)` : ''})); cols = ['Pódios', '']; note = 'Pódios por motor contabilizados a partir das corridas GP a GP'; break;
     case 'mot-titulos': rows = H.E.filter(e => e.tit.length).map(e => ({who: eCell(e.id), v: e.tit.length, extra: yrs(e.tit)})); cols = ['Títulos', 'Temporadas']; note = 'Motores campeões de construtores 1960–2024 (lista não-oficial; em 2005 não houve campeão)'; break;
+    case 'nac-campeoes': rows = Object.values(X.N).filter(n => n.tit).map(n => ({who: `${flg(n.iso, n.code)} <a href="#/nacao/${n.code}">${esc(countryName(n.code))}</a>`, v: n.tit, extra: `${n.camp} campeão(ões)`})); cols = ['Títulos', 'Campeões']; note = 'Títulos mundiais de pilotos por nacionalidade (1950–2024; sem campeão em 2005)'; break;
     case 'nac-vitorias': rows = Object.values(X.N).filter(n => n.v).map(n => ({who: `${flg(n.iso, n.code)} <a href="#/nacao/${n.code}">${esc(countryName(n.code))}</a>`, v: n.v, extra: `${n.venc} piloto(s) vencedor(es)`})); cols = ['Vitórias', '']; note = 'Soma das vitórias dos pilotos de cada nacionalidade'; break;
+    case 'nac-podios': rows = Object.values(X.N).filter(n => n.pod).map(n => ({who: `${flg(n.iso, n.code)} <a href="#/nacao/${n.code}">${esc(countryName(n.code))}</a>`, v: n.pod, extra: `${n.pilotos} piloto(s)`})); cols = ['Pódios', '']; note = 'Soma dos pódios dos pilotos de cada nacionalidade'; break;
     case 'nac-pilotos': rows = Object.values(X.N).filter(n => n.pilotos).map(n => ({who: `${flg(n.iso, n.code)} <a href="#/nacao/${n.code}">${esc(countryName(n.code))}</a>`, v: n.pilotos, extra: `${n.camp} campeão(ões)`})); cols = ['Pilotos', '']; note = 'Pilotos com pelo menos um GP disputado'; break;
   }
   rows.sort((a, b) => b.v - a.v);
@@ -2976,7 +2981,7 @@ function seasonExtras(y) {
   if (!D) return '';
   const h = D.hist[y]; const r = regOf(+y); const res = D.res[y]; const ts = D.testes[y]; const mods = D.carros.mod[y];
   let out = '';
-  if (h && (h.t || h.cal?.length)) out += `<div class="separator"></div><div class="two-col"><div class="prose"><h5>História da <b>temporada</b></h5>${h.t ? `<p>${esc(h.t)}</p>` : '<p class="muted">Sem resumo no documento.</p>'}<p class="small"><a href="#/historia/${Math.floor(y / 10) * 10}">História da F1 — ${Math.floor(y / 10) * 10}s »</a></p></div><div><h5>Calendário <span class="muted">(${h.cal.length} GPs)</span></h5><ol class="calol">${h.cal.map(g => `<li>${zG(g)}</li>`).join('')}</ol></div></div>`;
+  if (h && h.t) out += `<div class="separator"></div><div class="prose"><h5>História da <b>temporada</b></h5><p>${esc(h.t)}</p><p class="small"><a href="#/historia/${Math.floor(y / 10) * 10}">História da F1 — ${Math.floor(y / 10) * 10}s »</a></p></div>`;
   if (r) out += `<div class="separator"></div><h5>Regulamento vigente <span class="muted">(${esc(r.t.replace(/\s*-\s*/, '–'))})</span></h5><div style="max-width:860px">${regTable(r)}</div>`;
   if (mods?.length || D.carros.spec[y]) out += `<p class="small" style="margin-top:8px"><a href="#/carros/${y}">Modelos, fotos e especificações dos carros de ${y} »</a></p>`;
   if (res || ts) out += `<div class="separator"></div><div class="two-col">${res ? `<div><h5>Reservas e <b>pilotos de teste</b></h5>${tblw(resHead, resRows(res))}</div>` : '<div></div>'}${ts ? `<div><h5>Testes de <b>pré-temporada</b></h5><div class="tstgrid one">${tstBlock(ts)}</div></div>` : ''}</div>`;
@@ -4593,41 +4598,97 @@ function formatBaseName(name) {
 }
 
 /* Faz o cruzamento automático de pilotos da base que correram na Fórmula 1 */
+function normBaseNac(code) {
+  const c = String(code || '').trim().toUpperCase();
+  const map = {USA:'EUA', GER:'ALE', DEU:'ALE', NLD:'HOL', NED:'HOL', JPN:'JAP', CHE:'SUI', SWE:'SUE', DNK:'DIN', DEN:'DIN', MCO:'MON', ZAF:'AFS', RSA:'AFS', CZE:'TCH', UKR:'UCR', ROU:'ROM', GBR:'GBR'};
+  return map[c] || c;
+}
+function fuzzyKey(s) {
+  return norm(s || '').replace(/[^a-z0-9]/g, '').replace(/([a-z])\1+/g, '$1');
+}
 function matchF1Driver(name, nac) {
   if (!H || !H.P || !name) return null;
   if (!X._basePIdx) {
-    X._basePIdx = {full: new Map(), initSur: new Map(), sur: new Map()};
+    X._basePIdx = {full: new Map(), initSur: new Map(), fuzzyInitSur: new Map(), sur: new Map()};
+    const addMap = (mp, k, p) => {
+      if (!k) return;
+      if (!mp.has(k)) mp.set(k, []);
+      mp.get(k).push(p);
+    };
     for (const p of H.P) {
-      const full = norm(`${p.n || ''} ${p.s || ''}`).trim();
-      const rev = norm(`${p.s || ''} ${p.n || ''}`).trim();
-      const sur = norm(p.s || '').trim();
-      const init = norm((p.n || '')[0] || '');
+      const fn = norm(p.n || '').replace(/\./g, '').trim();
+      const sn = norm(p.s || '').replace(/\s+/g, ' ').trim();
+      const full = `${fn} ${sn}`.trim();
+      const rev = `${sn} ${fn}`.trim();
+      const init = fn[0] || '';
       if (full) X._basePIdx.full.set(full, p);
       if (rev) X._basePIdx.full.set(rev, p);
-      if (init && sur) {
-        const k = `${init}.${sur}`;
-        if (!X._basePIdx.initSur.has(k)) X._basePIdx.initSur.set(k, []);
-        X._basePIdx.initSur.get(k).push(p);
+      if (init && sn) {
+        addMap(X._basePIdx.initSur, `${init}.${sn}`, p);
+        addMap(X._basePIdx.fuzzyInitSur, `${init}.${fuzzyKey(sn)}`, p);
+        const lastW = sn.split(' ').pop();
+        if (lastW && lastW !== sn) {
+          addMap(X._basePIdx.initSur, `${init}.${lastW}`, p);
+          addMap(X._basePIdx.fuzzyInitSur, `${init}.${fuzzyKey(lastW)}`, p);
+        }
       }
-      if (sur) {
-        if (!X._basePIdx.sur.has(sur)) X._basePIdx.sur.set(sur, []);
-        X._basePIdx.sur.get(sur).push(p);
-      }
+      if (sn) addMap(X._basePIdx.sur, sn, p);
     }
   }
   const n = norm(name).replace(/\s+/g, ' ').trim();
+  if (!n) return null;
   if (X._basePIdx.full.has(n)) return X._basePIdx.full.get(n);
-  const m = n.match(/^([a-z])\.?\s+(.+)$/);
-  if (m) {
-    const cands = X._basePIdx.initSur.get(`${m[1]}.${m[2]}`);
-    if (cands && cands.length === 1) return cands[0];
-    if (cands && cands.length > 1 && nac) {
-      const byNac = cands.find(c => c.nac === nac);
-      if (byNac) return byNac;
+
+  const nacNorm = normBaseNac(nac);
+  const pickCand = (cands, firstWord) => {
+    if (!cands || !cands.length) return null;
+    if (cands.length === 1) return cands[0];
+    if (firstWord && firstWord.length > 1) {
+      const byFn = cands.filter(c => {
+        const cn = norm(c.n || '').replace(/\./g, '').trim();
+        return cn === firstWord || (cn.length > 1 && (cn.startsWith(firstWord) || firstWord.startsWith(cn) || fuzzyKey(cn) === fuzzyKey(firstWord)));
+      });
+      if (byFn.length === 1) return byFn[0];
+      if (byFn.length > 1 && nacNorm) {
+        const byFnNac = byFn.find(c => normBaseNac(c.nac) === nacNorm);
+        if (byFnNac) return byFnNac;
+      }
     }
+    if (nacNorm) {
+      const byNac = cands.filter(c => normBaseNac(c.nac) === nacNorm);
+      if (byNac.length === 1) return byNac[0];
+    }
+    return null;
+  };
+
+  // Suporta tanto "M. Verstappen" quanto "Max Verstappen" e nomes compostos ("J. Maria Lopez", "Ives Van Niven")
+  const parts = n.split(' ').filter(Boolean);
+  if (parts.length >= 2) {
+    const firstWord = parts[0].replace(/\./g, '');
+    const init = firstWord[0];
+    const sur = parts.slice(1).join(' ');
+    const lastW = parts[parts.length - 1];
+    // 1. Inicial + sobrenome exato
+    let hit = pickCand(X._basePIdx.initSur.get(`${init}.${sur}`), firstWord);
+    if (hit) return hit;
+    // 2. Inicial + sobrenome fuzzy (ignora letras dobradas / pequenas variações ortográficas)
+    hit = pickCand(X._basePIdx.fuzzyInitSur.get(`${init}.${fuzzyKey(sur)}`), firstWord);
+    if (hit) return hit;
+    // 3. Inicial + última palavra do sobrenome
+    if (lastW !== sur) {
+      hit = pickCand(X._basePIdx.initSur.get(`${init}.${lastW}`), firstWord) || pickCand(X._basePIdx.fuzzyInitSur.get(`${init}.${fuzzyKey(lastW)}`), firstWord);
+      if (hit) return hit;
+    }
+    // 4. Sobrenome exato com mesma nacionalidade (caso o primeiro nome seja distinto mas único no país)
+    const surCands = X._basePIdx.sur.get(sur);
+    if (surCands && nacNorm) {
+      const sameNac = surCands.filter(c => normBaseNac(c.nac) === nacNorm && (!c.n || norm(c.n)[0] === init));
+      if (sameNac.length === 1) return sameNac[0];
+    }
+  } else {
+    const bySur = X._basePIdx.sur.get(n);
+    if (bySur && bySur.length === 1) return bySur[0];
   }
-  const bySur = X._basePIdx.sur.get(n);
-  if (bySur && bySur.length === 1) return bySur[0];
   return null;
 }
 
@@ -4635,7 +4696,12 @@ function baseDriver(name, nac) {
   if (!name) return '<span class="muted">—</span>';
   const f1 = matchF1Driver(name, nac);
   if (f1) {
-    return `${flg(f1.iso || baseIso(nac), f1.nac || nac)}<a href="#/piloto/${f1.id}" class="${champCls(f1)}" title="Ver ficha na Fórmula 1">${pName(f1)}</a> <span class="f1-tag" title="Disputou a Fórmula 1">F1</span>`;
+    const f1First = String(f1.n || '').replace(/\./g, '').trim();
+    const baseParts = String(name).trim().split(/\s+/);
+    const baseFirst = (baseParts[0] || '').replace(/\./g, '').trim();
+    // Mantém o nome completo da Base se a ficha da F1 tiver apenas inicial
+    const disp = (f1First.length <= 1 && baseFirst.length > 1) ? esc(formatBaseName(name)) : pName(f1);
+    return `${flg(f1.iso || baseIso(nac), f1.nac || nac)}<a href="#/piloto/${f1.id}" class="${champCls(f1)}" title="Ver ficha na Fórmula 1">${disp}</a> <span class="f1-tag" title="Disputou a Fórmula 1">F1</span>`;
   }
   return `${baseFlg(nac)}<span>${esc(formatBaseName(name))}</span>`;
 }
