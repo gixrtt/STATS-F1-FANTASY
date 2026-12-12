@@ -825,7 +825,7 @@ a.eng-link:hover { color: var(--blue, #176AC7); text-decoration: underline; }
 /* ==================== v22 — LOGOS DE EQUIPES E VERSÃO MOBILE APRIMORADA ==================== */
 .badge-logo{background:#fff!important;padding:6px!important;border:1.5px solid var(--soft-rule,#d8e0ea)}
 .badge-logo img{width:100%;height:100%;object-fit:contain!important;display:block}
-.fl img{object-fit:contain;max-height:46px;max-width:100%}
+.fl img{object-fit:contain;max-height:76px;max-width:92%;image-rendering:auto}
 
 html,body{max-width:100%;overflow-x:hidden}
 .table-wrap{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}

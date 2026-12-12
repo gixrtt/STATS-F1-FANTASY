@@ -96,7 +96,12 @@ const DEFAULT_TEAM_LOGOS = {
   'modena team': 'img/equipes/modena.png',
   'caterham': 'img/equipes/caterham.png',
   'catherham': 'img/equipes/caterham.png',
+  'caterham petronas': 'img/equipes/caterham.png',
+  'catherham petronas': 'img/equipes/caterham.png',
+  'caterhampetronas': 'img/equipes/caterham.png',
+  'catherhampetronas': 'img/equipes/caterham.png',
   'toyota': 'img/equipes/toyota.png',
+  'toyota formula one team': 'img/equipes/toyota.png',
   'ligier': 'img/equipes/ligier.jpg',
   'mercedes': 'img/equipes/mercedes.png',
   'mercedes-benz': 'img/equipes/mercedes.png',
@@ -159,8 +164,16 @@ const DEFAULT_TEAM_LOGOS = {
   'montreau f1': 'img/equipes/montreau.jpg',
   'montreau f1 team': 'img/equipes/montreau.jpg',
   'muller': 'img/equipes/muller.jpg',
-  'mueller': 'img/equipes/muller.jpg'
+  'mueller': 'img/equipes/muller.jpg',
+  'ford': 'img/equipes/ford.png',
+  'ford cosworth': 'img/equipes/ford.png',
+  'fordcosworth': 'img/equipes/ford.png',
+  'vanwall': 'img/equipes/vanwall.png',
+  'vanwall ford': 'img/equipes/vanwall.png',
+  'vanwallford': 'img/equipes/vanwall.png'
 };
+const LOGO_VER = '29';
+const logoSrc = p => !p ? '' : (String(p).startsWith('data:') || String(p).includes('?') ? p : `${p}?v=${LOGO_VER}`);
 function defaultTeamLogo(c) {
   if (!c) return '';
   const keys = [norm(c.id || ''), norm(c.nome || '').replace(/\s+/g, ' ').trim()];
@@ -623,7 +636,7 @@ function index(data) {
   const rk = (arr, f) => { const s = arr.filter(x => x[f]).sort((a, b) => b[f] - a[f]); const m = {}; let pos = 0, prev = null; s.forEach((x, i) => { if (x[f] !== prev) pos = i + 1; prev = x[f]; m[x.id] = pos; }); return m; };
   X.rank = {v: rk(H.P, 'v'), p: rk(H.P, 'p'), pod: rk(H.P, 'pod'), gp: rk(H.P, 'gp')};
   X.rankC = {v: rk(H.C, 'v'), p: rk(H.C, 'p')};
-  for (const c of H.C) { if (!c.logo) { const dl = defaultTeamLogo(c); if (dl) c.logo = dl; } }
+  for (const c of H.C) { const dl = defaultTeamLogo(c); if (dl && (!c.logo || (!String(c.logo).startsWith('data:') && !c._logoEdited))) c.logo = dl; }
   // nações
   X.N = {};
   for (const p of H.P) {
@@ -1481,7 +1494,7 @@ function buildConstructorAndFichaStats() {
       est,
       ult,
       sede: off?.sede || c?.sede || (c?.nac ? countryName(c.nac) : ''),
-      logos: off?.logos || [],
+      logos: (() => { const ls = off?.logos ? off.logos.map(x => [...x]) : []; if (cid === 'toyota' && c?.logo) { const fn = c.logo.replace(/^img\/equipes\//, ''); if (ls.length) ls[ls.length - 1] = [ls[ls.length - 1][0], fn]; else ls.push(['2019–', fn]); } return ls; })(),
       eras: off?.eras || [],
       tc: tcCount,
       tp: off ? off.tp : tpCount,
@@ -2633,6 +2646,7 @@ function chasOfAll(id) {
 }
 
 function pageConstrutor(id) {
+  if (!X.C[id] && id === 'catherham') id = 'caterham';
   const c = X.C[id]; if (!c) return notFound();
   const order = H.C.slice().sort((a, b) => (b.v || 0) - (a.v || 0) || (b.p || 0) - (a.p || 0));
   const [l, r] = neigh(order, id, x => `#/construtor/${x.id}`, x => x.nome);
@@ -2646,8 +2660,9 @@ function pageConstrutor(id) {
   const chas = X.cChassis?.[id] || [];
   const ficha = X.allFichas?.[id];
   const podTot = ficha?.pod || byGP.reduce((s, x) => s + (x.pod || 0), 0);
+  const heroLogo = c.logo || (ficha?.logos?.length ? `img/equipes/${ficha.logos[ficha.logos.length - 1][1]}` : '');
   return `<div class="profile">
-    <div class="pic"><div class="pic-hero">${c.iso ? `<span class="pic-flag-wrap"><img class="pic-flag" src="https://flagcdn.com/w160/${esc(c.iso)}.png" alt="" width="140"><i class="pic-flag-sheen"></i></span>` : ''}${c.logo ? `<span class="badge lg badge-photo badge-logo" style="--c:${esc(c.cor || '#176AC7')};border-radius:8px"><img src="${c.logo}" alt="${esc(c.nome)}"></span>` : `<span class="badge lg badge-car" style="--c:${esc(c.cor || '#176AC7')}">${teamCarSVG(c.cor || '#176AC7', 86)}</span>`}</div><div class="num">${c.v || 0} <i>vitórias</i></div></div>
+    <div class="pic"><div class="pic-hero">${c.iso ? `<span class="pic-flag-wrap"><img class="pic-flag" src="https://flagcdn.com/w160/${esc(c.iso)}.png" alt="" width="140"><i class="pic-flag-sheen"></i></span>` : ''}${heroLogo ? `<span class="badge lg badge-photo badge-logo" style="--c:${esc(c.cor || '#176AC7')};border-radius:8px"><img src="${logoSrc(heroLogo)}" alt="${esc(c.nome)}"></span>` : `<span class="badge lg badge-car" style="--c:${esc(c.cor || '#176AC7')}">${teamCarSVG(c.cor || '#176AC7', 86)}</span>`}</div><div class="num">${c.v || 0} <i>vitórias</i></div></div>
     <fieldset class="facts">
       <div class="field"><div>Construtor</div><div class="${champCls(c)}">${esc(c.nome)}</div></div>
       <div class="field"><div>Nacionalidade</div><div>${nat(c.iso, c.nac)} ${esc(countryName(c.nac))}</div></div>
@@ -3093,7 +3108,7 @@ const eraLbl = e => { const [a, b] = ERAS[e - 1]; return b > 2030 ? `${a}–` : 
 const fichaOf = id => {
   const f = X.allFichas?.[id];
   if (!f) return '';
-  const logosHtml = f.logos?.length ? `<div class="fichalogos">${f.logos.map(([per, fn]) => `<figure><img src="img/equipes/${fn}" alt="Logo ${esc(f.nome)} ${esc(per)}" loading="lazy"><figcaption>${esc(per.replace(/\s*-\s*/g, '–'))}</figcaption></figure>`).join('')}</div>` : '';
+  const logosHtml = f.logos?.length ? `<div class="fichalogos">${f.logos.map(([per, fn]) => `<figure><img src="${logoSrc(`img/equipes/${fn}`)}" alt="Logo ${esc(f.nome)} ${esc(per)}" loading="lazy"><figcaption>${esc(per.replace(/\s*-\s*/g, '–'))}</figcaption></figure>`).join('')}</div>` : '';
   const meta = [f.est ? `estreia ${f.est}` : '', f.sede ? `sede ${cap(f.sede)}` : '', f.anos?.length ? `${f.anos.length} temporada(s)` : ''].filter(Boolean).join(' · ');
   return `<div class="separator"></div><div class="fichamini">${logosHtml}<p><b>${esc(f.nome)}</b>${meta ? ` · ${esc(meta)}` : ''}. <a href="#/ficha/${id}">Ficha completa da equipe: chassis, temporadas e pilotos ano a ano »</a></p></div>`;
 };
@@ -3112,8 +3127,8 @@ function pageFichas(filter = '') {
   const nOf = all.filter(f => f.official).length;
   const nWn = all.filter(f => (f.v || 0) > 0).length;
   const cardImg = f => {
-    if (f.logos?.length) return `<span class="fl"><img src="img/equipes/${f.logos[f.logos.length - 1][1]}" alt="Logo ${esc(f.nome)}" loading="lazy"></span>`;
-    if (f.logo) return `<span class="fl"><img src="${f.logo}" alt="Logo ${esc(f.nome)}" loading="lazy"></span>`;
+    if (f.logos?.length) return `<span class="fl"><img src="${logoSrc(`img/equipes/${f.logos[f.logos.length - 1][1]}`)}" alt="Logo ${esc(f.nome)}" loading="lazy"></span>`;
+    if (f.logo) return `<span class="fl"><img src="${logoSrc(f.logo)}" alt="Logo ${esc(f.nome)}" loading="lazy"></span>`;
     return `<span class="fl ficha-badge-card ficha-car-card" style="--c:${esc(f.cor || '#176AC7')}">${teamCarSVG(f.cor || '#176AC7', 66)}</span>`;
   };
   return arqTabs('fichas') + `<div class="ficha-toolbar">
@@ -3135,6 +3150,7 @@ function pageFichas(filter = '') {
 }
 
 function pageFicha(id) {
+  if (!X.allFichas?.[id] && id === 'catherham') id = 'caterham';
   const f = X.allFichas?.[id];
   if (!f) return notFound();
   const ids = Object.keys(X.allFichas).sort((a, b) => (X.allFichas[b].tc || 0) - (X.allFichas[a].tc || 0) || (X.allFichas[b].v || 0) - (X.allFichas[a].v || 0) || X.allFichas[a].nome.localeCompare(X.allFichas[b].nome, 'pt'));
@@ -3162,8 +3178,8 @@ function pageFicha(id) {
   const drvs = X.cDrivers?.[id] || [];
   const chas = X.cChassis?.[id] || [];
   const heroPic = f.logos?.length
-    ? `<div class="pic fichalogos">${f.logos.map(([per, fn]) => `<figure><img src="img/equipes/${fn}" alt="Logo ${esc(f.nome)} ${esc(per)}"><figcaption>${esc(per.replace(/\s*-\s*/g, '–'))}</figcaption></figure>`).join('')}</div>`
-    : `<div class="pic"><div class="pic-hero">${f.iso ? `<span class="pic-flag-wrap"><img class="pic-flag" src="https://flagcdn.com/w160/${esc(f.iso)}.png" alt="" width="140"><i class="pic-flag-sheen"></i></span>` : ''}${f.logo ? `<span class="badge lg badge-photo badge-logo" style="--c:${esc(f.cor || '#176AC7')};border-radius:8px"><img src="${f.logo}" alt="${esc(f.nome)}"></span>` : `<span class="badge lg badge-car" style="--c:${esc(f.cor || '#176AC7')}">${teamCarSVG(f.cor || '#176AC7', 86)}</span>`}</div><div class="num">${f.v || 0} <i>vitórias</i></div></div>`;
+    ? `<div class="pic fichalogos">${f.logos.map(([per, fn]) => `<figure><img src="${logoSrc(`img/equipes/${fn}`)}" alt="Logo ${esc(f.nome)} ${esc(per)}"><figcaption>${esc(per.replace(/\s*-\s*/g, '–'))}</figcaption></figure>`).join('')}</div>`
+    : `<div class="pic"><div class="pic-hero">${f.iso ? `<span class="pic-flag-wrap"><img class="pic-flag" src="https://flagcdn.com/w160/${esc(f.iso)}.png" alt="" width="140"><i class="pic-flag-sheen"></i></span>` : ''}${f.logo ? `<span class="badge lg badge-photo badge-logo" style="--c:${esc(f.cor || '#176AC7')};border-radius:8px"><img src="${logoSrc(f.logo)}" alt="${esc(f.nome)}"></span>` : `<span class="badge lg badge-car" style="--c:${esc(f.cor || '#176AC7')}">${teamCarSVG(f.cor || '#176AC7', 86)}</span>`}</div><div class="num">${f.v || 0} <i>vitórias</i></div></div>`;
   return arqTabs('fichas') + `<div class="profile">
     ${heroPic}
     <fieldset class="facts">
@@ -3896,7 +3912,7 @@ function saveEditorForm(form) {
     for (const k of ['v', 'p']) { const val = parseIntOr0(fd.get(k)); if (val) c[k] = val; else delete c[k]; }
     const tit = parseYrs(fd.get('tit')); if (tit.length) c.tit = tit; else delete c.tit;
     const vice = parseYrs(fd.get('vice')); if (vice.length) c.vice = vice; else delete c.vice;
-    const lg = String(fd.get('logo') || ''); if (lg) c.logo = lg; else delete c.logo;
+    const lg = String(fd.get('logo') || ''); if (lg) { c.logo = lg; if (lg !== defaultTeamLogo(c)) c._logoEdited = true; } else { delete c.logo; delete c._logoEdited; }
     const cor = String(fd.get('cor') || ''); if (cor) c.cor = cor; else delete c.cor;
     const sede = String(fd.get('sede') || '').trim(); if (sede) c.sede = sede; else delete c.sede;
     const mAt = String(fd.get('motorAtual') || '').trim(); if (mAt) c.motorAtual = mAt; else delete c.motorAtual;
