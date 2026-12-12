@@ -38,6 +38,7 @@ const ENG_ALIAS_MAP = {
   'alfa romeo': 'Alfa Romeo', 'matra': 'Matra'
 };
 const fmtEngName = s => {
+  if (/^(rbpt|red\s*bull\s*powertrains?)$/i.test(String(s || '').trim())) return 'RBPT';
   const raw = String(s || '').trim();
   if (!raw) return '';
   const k = norm(raw).replace(/\.+$/, '').replace(/\s+/g, ' ').trim();
@@ -49,7 +50,7 @@ const KNOWN_ENGINE_KEYS = [
   'lamborghini', 'mercedes', 'merced.', 'merced', 'cosworth', 'petronas', 'petr.', 'petr',
   'maserati', 'renault', 'ferrari', 'porsche', 'porshe', 'arancia', 'peugeot',
   'toyota', 'climax', 'honda', 'repco', 'matra', 'acer', 'audi', 'ford',
-  'bmw', 'brm', 'tag', 'a.m'
+  'red bull powertrains', 'rbpt', 'bmw', 'brm', 'tag', 'a.m'
 ];
 const WORKS_SINGLE_TEAMS = new Set([
   'aston martin', 'alfa romeo', 'red bull', 'toro rosso', 'force india', 'racing point',
@@ -252,15 +253,15 @@ function index(data) {
   // Unificação e correção adicional de pilotos (v17)
   unifyDriver(p => /asjavelo|assauelo/.test(norm((p.s || '') + ' ' + (p.id || ''))), {id: 'assauelo', n: 'Martín', s: 'ASSAUELO', createIfMissing: true});
   unifyDriver(p => /eneyam[ai]/.test(norm((p.s || '') + ' ' + (p.id || ''))), {id: 'eneyama', n: 'Nari', s: 'ENEYAMA', createIfMissing: true});
-  unifyDriver(p => /jorge[\s\-_]?lanus/.test(norm((p.s || '') + ' ' + (p.id || ''))), {id: 'jorge-lanus', n: 'Mario', s: 'JORGE LANUS', createIfMissing: true});
+  unifyDriver(p => /jorge[\s\-_]?lanus/.test(norm((p.s || '') + ' ' + (p.id || ''))), {id: 'jorge-lanus', n: 'Mario', s: 'JORGE LANUS', nac: 'ARG', iso: 'ar', forceNac: true, createIfMissing: true});
   unifyDriver(p => {
     const sn = norm(p.s || '').trim(), fn = norm(p.n || '').trim(), idn = norm(p.id || '');
     if (/berr?haus/.test(sn) && fn.startsWith('l')) return true;
     return /lewen[-_]?berr?haus|l[-_]?berr?haus/.test(idn);
   }, {id: 'lewen-berhaus', n: 'Lewen', s: 'BERHAUS', createIfMissing: true});
   unifyDriver(p => /itt?erutt?i/.test(norm((p.s || '') + ' ' + (p.id || ''))), {id: 'iterutti', n: 'Enzo', s: 'ITERUTTI', createIfMissing: true});
-  unifyDriver(p => /costwood/.test(norm((p.s || '') + ' ' + (p.id || ''))), {id: 'costwood', n: 'Mike', s: 'COSTWOOD', createIfMissing: true});
-  unifyDriver(p => /\bsewan\b/.test(norm((p.s || '') + ' ' + (p.id || ''))), {id: 'sewan', n: 'Owen', s: 'SEWAN', createIfMissing: true});
+  unifyDriver(p => /costwood/.test(norm((p.s || '') + ' ' + (p.id || ''))), {id: 'costwood', n: 'Mike', s: 'COSTWOOD', nac: 'GBR', iso: 'gb', forceNac: true, createIfMissing: true});
+  unifyDriver(p => /\bsewan\b/.test(norm((p.s || '') + ' ' + (p.id || ''))), {id: 'sewan', n: 'Owen', s: 'SEWAN', nac: 'EUA', iso: 'us', forceNac: true, createIfMissing: true});
   unifyDriver(p => /a[mn]bueves/.test(norm((p.s || '') + ' ' + (p.id || ''))), {id: 'anbueves', n: 'Charles', s: 'ANBUEVES', createIfMissing: true});
 
   // Helper para criar/unificar construtores preservando estatísticas completas
@@ -387,6 +388,7 @@ function index(data) {
     {id: 'petronas', nome: 'Petronas', nac: 'MAL', iso: 'my'},
     {id: 'peugeot', nome: 'Peugeot', nac: 'FRA', iso: 'fr'},
     {id: 'porsche', nome: 'Porsche', nac: 'ALE', iso: 'de'},
+    {id: 'rbpt', nome: 'RBPT', nac: 'AUT', iso: 'at'},
     {id: 'renault', nome: 'Renault', nac: 'FRA', iso: 'fr'},
     {id: 'repco', nome: 'Repco', nac: 'AUS', iso: 'au'},
     {id: 'tag', nome: 'Tag', nac: 'ALE', iso: 'de'},
@@ -690,10 +692,10 @@ function index(data) {
     'aston-martin': 'Aston Martin',
     haas: 'Ferrari',
     toyota: 'Toyota',
-    'red-bull': 'Honda',
-    sauber: 'Ferrari',
+    'red-bull': 'RBPT',
+    sauber: 'Aston Martin',
     alpine: 'Renault',
-    alphatauri: 'Honda',
+    alphatauri: 'RBPT',
     williams: 'Toyota',
     mclaren: 'Renault'
   };
@@ -2001,7 +2003,7 @@ function pageHome() {
 /* ---------------- ESTATÍSTICAS ---------------- */
 const STAT_CATS = [
   ['Pilotos', [['campeoes', 'Campeões do mundo'], ['vitorias', 'Vitórias'], ['poles', 'Pole-positions'], ['podios', 'Pódios'], ['gps', 'Grandes Prêmios disputados'], ['vices', 'Vice-campeonatos'], ['pct-vitorias', '% de vitórias'], ['gp-nacional-vitorias', 'Vitórias em GP nacional'], ['gp-nacional-poles', 'Poles em GP nacional'], ['gp-nacional-podios', 'Pódios em GP nacional']]],
-  ['Construtores', [['con-vitorias', 'Vitórias'], ['con-poles', 'Pole-positions'], ['con-podios', 'Pódios'], ['con-vices', 'Vice-campeonatos']]],
+  ['Construtores', [['con-campeoes', 'Campeões do mundo'], ['con-vitorias', 'Vitórias'], ['con-poles', 'Pole-positions'], ['con-podios', 'Pódios'], ['con-vices', 'Vice-campeonatos']]],
   ['Motores', [['mot-vitorias', 'Vitórias (desde 1960)'], ['mot-poles', 'Pole-positions'], ['mot-podios', 'Pódios'], ['mot-titulos', 'Títulos de construtores']]],
   ['Nações', [['nac-vitorias', 'Vitórias'], ['nac-pilotos', 'Pilotos']]]
 ];
@@ -2020,6 +2022,15 @@ function pageEstatisticas(cat = 'vitorias') {
       return `<tr><td class="n ${posCls(pos)}">${pos}</td><td>${pCell(p.id)}</td><td class="n"><b>${p.tit.length}</b></td><td class="muted wrap">${p.tit.map(yLink).join(', ')}</td><td class="c sigcell">${sigImg(p)}</td></tr>`;
     }).join('');
     return menu + `<p class="subtitle">Títulos mundiais de pilotos (1950–2024; sem campeão em 2005) · ${champLegend()}</p><div class="table-wrap" style="max-width:820px;margin:0 auto"><table class="datatable"><thead><tr><th class="n">#</th><th>Piloto</th><th class="n">Títulos</th><th>Temporadas</th><th class="c">Assinatura</th></tr></thead><tbody>${trows}</tbody></table></div>`;
+  }
+  if (cur[0] === 'con-campeoes') {
+    const ct = H.C.filter(c => c.tit && c.tit.length).sort((a, b) => b.tit.length - a.tit.length || a.tit[0] - b.tit[0]);
+    let pos = 0, prev = null;
+    const trows = ct.map((c, k) => {
+      if (c.tit.length !== prev) pos = k + 1; prev = c.tit.length;
+      return `<tr><td class="n ${posCls(pos)}">${pos}</td><td>${cCell(c.id)}</td><td class="n"><b>${c.tit.length}</b></td><td class="muted wrap">${c.tit.map(yLink).join(', ')}</td></tr>`;
+    }).join('');
+    return menu + `<p class="subtitle">Títulos mundiais de construtores (1950–2024; sem campeão em 2005) · ${champLegend().replace('Piloto ativo', 'Construtor ativo')}</p><div class="table-wrap" style="max-width:820px;margin:0 auto"><table class="datatable"><thead><tr><th class="n">#</th><th>Construtor</th><th class="n">Títulos</th><th>Temporadas</th></tr></thead><tbody>${trows}</tbody></table></div>`;
   }
   switch (cur[0]) {
     case 'vitorias': rows = H.P.filter(p => p.v).map(p => ({who: pCell(p.id), v: p.v, extra: p.gp ? `${pct(p.v, p.gp)} dos ${fmt(p.gp)} GPs` : ''})); break;
@@ -2116,9 +2127,9 @@ function computeDynamicRecords() {
 
 function pageRecordes(kind = 'pilotos') {
   const cur = ['pilotos', 'construtores', 'calculados'].includes(kind) ? kind : 'pilotos';
-  const lbls = {pilotos: 'Pilotos', construtores: 'Construtores', calculados: 'Calculados do Site'};
-  setChrome(`Recordes · ${lbls[cur]}`, cur === 'construtores' ? {href: '#/recordes/pilotos', text: 'Pilotos'} : cur === 'calculados' ? {href: '#/recordes/construtores', text: 'Construtores'} : null, cur === 'pilotos' ? {href: '#/recordes/construtores', text: 'Construtores'} : cur === 'construtores' ? {href: '#/recordes/calculados', text: 'Calculados'} : null, 'recordes');
-  const tabs = `<div class="contenttab">${[['pilotos', 'Pilotos'], ['construtores', 'Construtores'], ['calculados', 'Novos recordes (calculados)']].map(([k, l]) => k === cur ? `<span class="on">${l}</span>` : `<a href="#/recordes/${k}">${l}</a>`).join('')}</div>`;
+  const lbls = {pilotos: 'Pilotos', construtores: 'Construtores', calculados: 'Outros'};
+  setChrome(`Recordes · ${lbls[cur]}`, cur === 'construtores' ? {href: '#/recordes/pilotos', text: 'Pilotos'} : cur === 'calculados' ? {href: '#/recordes/construtores', text: 'Construtores'} : null, cur === 'pilotos' ? {href: '#/recordes/construtores', text: 'Construtores'} : cur === 'construtores' ? {href: '#/recordes/calculados', text: 'Outros'} : null, 'recordes');
+  const tabs = `<div class="contenttab">${[['pilotos', 'Pilotos'], ['construtores', 'Construtores'], ['calculados', 'Outros']].map(([k, l]) => k === cur ? `<span class="on">${l}</span>` : `<a href="#/recordes/${k}">${l}</a>`).join('')}</div>`;
   const renderGroups = (list, whoFn) => list.map(([grp, cats]) => `
     <section class="recgroup"><h4><b>${esc(grp)}</b></h4>
     ${cats.filter(([, items]) => items && items.length).map(([title, items]) => `<div class="rec"><div class="rect">${esc(title)}</div>${items.map(it => `<div class="reci"><span class="recv">${esc(it.v)}</span><span>${whoFn(it.r)}${it.r2 ? ` <span class="muted">sobre</span> ${whoFn(it.r2)}` : ''}${it.x ? ` <span class="muted">(${esc(it.x)})</span>` : ''}</span></div>`).join('')}</div>`).join('')}
@@ -2151,10 +2162,73 @@ function pageTemporadas(dec) {
   }</tbody></table></div>`;
 }
 
-function leaderList(title, rows, kind) {
+function resolveNatCode(raw) {
+  if (!raw) return '';
+  const s = String(raw).trim();
+  const up = s.toUpperCase();
+  if (H?.PAIS?.[up] || BASE_PAIS?.[up]) return up;
+  const k = norm(s);
+  const aliases = {
+    'estados unidos': 'EUA', 'eua': 'EUA', 'usa': 'EUA',
+    'reino unido': 'GBR', 'gra-bretanha': 'GBR', 'gra bretanha': 'GBR', 'inglaterra': 'GBR', 'escocia': 'GBR',
+    'paises baixos': 'HOL', 'holanda': 'HOL', 'nld': 'HOL',
+    'alemanha': 'ALE', 'ger': 'ALE', 'deu': 'ALE',
+    'suica': 'SUI', 'japao': 'JAP', 'jpn': 'JAP',
+    'franca': 'FRA', 'italia': 'ITA', 'brasil': 'BRA', 'espanha': 'ESP', 'argentina': 'ARG',
+    'austria': 'AUT', 'australia': 'AUS', 'belgica': 'BEL', 'canada': 'CAN', 'finlandia': 'FIN',
+    'suecia': 'SUE', 'swe': 'SUE', 'dinamarca': 'DIN', 'dnk': 'DIN', 'mexico': 'MEX',
+    'monaco': 'MON', 'mco': 'MON', 'nova zelandia': 'NZL', 'polonia': 'POL', 'portugal': 'POR',
+    'russia': 'RUS', 'africa do sul': 'AFS', 'rsa': 'AFS', 'zaf': 'AFS', 'irlanda': 'IRL',
+    'colombia': 'COL', 'chile': 'CHI', 'uruguai': 'URU', 'venezuela': 'VEN', 'israel': 'ISR',
+    'ucrania': 'UCR', 'romenia': 'ROM', 'hungria': 'HUN', 'tchequia': 'TCH', 'republica tcheca': 'TCH'
+  };
+  if (aliases[k]) return aliases[k];
+  for (const [code, nm] of Object.entries(H?.PAIS || {})) {
+    if (norm(nm) === k) return code;
+  }
+  for (const [code, nm] of Object.entries(BASE_PAIS || {})) {
+    if (norm(nm) === k) return code;
+  }
+  return '';
+}
+function leaderList(title, rows, kind, ctx = {}) {
   if (!rows || !rows.length) return '';
-  const cell = kind === 'p' ? (x => zP(x)) : (x => esc(x));
-  return `<div><h5>${title}</h5><div class="table-wrap"><table class="datatable"><tbody>${rows.map(([a, n]) => `<tr><td>${cell(a)}</td><td class="n"><b>${n}</b></td></tr>`).join('')}</tbody></table></div></div>`;
+  let list = rows;
+  if (kind === 'c') {
+    const merged = new Map();
+    for (const [a, n] of rows) {
+      const te = parseTeamEngine(a, null, ctx.z || null, ctx.year || null);
+      const key = te.cid ? `c:${te.cid}|e:${te.eid || norm(te.eName)}` : `r:${norm(a)}`;
+      const prev = merged.get(key);
+      if (prev) prev[1] += (+n || 0);
+      else merged.set(key, [a, (+n || 0)]);
+    }
+    list = [...merged.values()].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]), 'pt'));
+  } else if (kind === 'n') {
+    const merged = new Map();
+    for (const [a, n] of rows) {
+      const code = resolveNatCode(a) || a;
+      const prev = merged.get(code);
+      if (prev) prev[1] += (+n || 0);
+      else merged.set(code, [code, (+n || 0)]);
+    }
+    list = [...merged.values()].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]), 'pt'));
+  }
+  const cell = x => {
+    if (kind === 'p') return zP(x);
+    if (kind === 'c') return zC(x, null, {z: ctx.z || null, year: ctx.year || null});
+    if (kind === 'n') {
+      const code = resolveNatCode(x);
+      if (code) {
+        const iso = H?.ISO?.[code] || BASE_ISO?.[code] || '';
+        const nm = countryName(code) || baseCountryName(code) || code;
+        return `${flg(iso, code)} <a href="#/nacao/${esc(code)}">${esc(nm)}</a>`;
+      }
+      return esc(x);
+    }
+    return esc(x);
+  };
+  return `<div><h5>${title}</h5><div class="table-wrap"><table class="datatable"><tbody>${list.map(([a, n]) => `<tr><td>${cell(a)}</td><td class="n"><b>${n}</b></td></tr>`).join('')}</tbody></table></div></div>`;
 }
 function pageTemporada(y) {
   const z = H.Z?.[y]; const t = H.T.find(x => x.ano === +y);
@@ -2190,9 +2264,9 @@ function pageTemporada(y) {
       ${r.pole?.[0] ? `<div class="scal-pole">Pole: ${shortCalDrv(r.pole[0])}</div>` : ''}
     </a>`;
   }).join('')}</div>` : '';
-  const races = z.r ? `${calGrid}<div class="separator"></div><h5>Corrida a <b>corrida</b> <span class="muted small">(tabela resumida da temporada ${y})</span></h5><div class="table-wrap"><table class="datatable"><thead><tr><th class="n">#</th><th>Grande Prêmio</th><th>Vencedor</th><th>2º</th><th>3º</th><th>Pole-position</th></tr></thead><tbody>${z.r.map(r => { const gid = resolveGP(r.gp); const giso = gid ? X.G[gid].iso : ''; return `<tr><td class="n"><a href="#/corrida/${y}/${r.r}"><b>${r.r}</b></a></td><td>${giso ? flg(giso, '', r.gp) : ''}<a href="#/corrida/${y}/${r.r}"><b>${esc(r.gp)}</b></a></td>${[0, 1, 2].map(k => `<td>${r.pod[k] ? `${zP(r.pod[k][0])}${r.pod[k][1] ? ` <span class="muted small">${teamEngineHTML(r.pod[k][1], null, {flag: false, z, year: +y})}</span>` : ''}` : '—'}</td>`).join('')}<td>${r.pole ? `${zP(r.pole[0])}${r.pole[1] ? ` <span class="muted small">${teamEngineHTML(r.pole[1], null, {flag: false, z, year: +y})}</span>` : ''}` : '<span class="muted">—</span>'}</td></tr>`; }).join('')}</tbody></table></div>` : '';
+  const races = z.r ? `${calGrid}<div class="separator"></div><h5>Corrida a <b>corrida</b> <span class="muted small">(tabela resumida da temporada ${y})</span></h5><div class="table-wrap"><table class="datatable"><thead><tr><th class="n">#</th><th>Grande Prêmio</th><th>Vencedor</th><th>2º</th><th>3º</th><th>Pole-position</th></tr></thead><tbody>${z.r.map(r => { const gid = resolveGP(r.gp); const giso = gid ? X.G[gid].iso : ''; return `<tr><td class="n"><a href="#/corrida/${y}/${r.r}"><b>${r.r}</b></a></td><td>${giso ? flg(giso, '', r.gp) : ''}<a href="#/corrida/${y}/${r.r}"><b>${esc(r.gp)}</b></a></td>${[0, 1, 2].map(k => `<td>${r.pod[k] ? `${zP(r.pod[k][0])}${r.pod[k][1] ? ` <span class="race-team">${teamEngineHTML(r.pod[k][1], null, {flag: false, z, year: +y})}</span>` : ''}` : '—'}</td>`).join('')}<td>${r.pole ? `${zP(r.pole[0])}${r.pole[1] ? ` <span class="race-team">${teamEngineHTML(r.pole[1], null, {flag: false, z, year: +y})}</span>` : ''}` : '<span class="muted">—</span>'}</td></tr>`; }).join('')}</tbody></table></div>` : '';
   const src = z.src === 'corridas' ? 'Líderes recontados a partir dos resultados GP a GP do caderno.' : 'Líderes da folha de estatísticas da temporada (resultados GP a GP não transcritos).';
-  const leaders = `<div class="separator"></div><h5>Líderes da <b>temporada</b></h5><p class="subtitle">${src}</p><div class="leaders">${leaderList('Vitórias', z.vit, 'p')}${leaderList('Pole-positions', z.pol, 'p')}${leaderList('Pódios', z.pod, 'p')}${leaderList('Vitórias por equipe', z.veq)}${leaderList('Poles por equipe', z.peq)}${leaderList('Vitórias por nação', z.nac)}</div>`;
+  const leaders = `<div class="separator"></div><h5>Líderes da <b>temporada</b></h5><p class="subtitle">${src}</p><div class="leaders">${leaderList('Vitórias', z.vit, 'p')}${leaderList('Pole-positions', z.pol, 'p')}${leaderList('Pódios', z.pod, 'p')}${leaderList('Vitórias por equipe', z.veq, 'c', {z, year: +y})}${leaderList('Poles por equipe', z.peq, 'c', {z, year: +y})}${leaderList('Vitórias por nação', z.nac, 'n')}</div>`;
   const ns = X.natSeason.all[+y];
   const natBlock = ns && ns.totalCountries ? `<div class="separator"></div><h5>Países dos pilotos em <b>${y}</b> <span class="muted">(${ns.totalCountries} país(es) · ${ns.totalDrivers} piloto(s) registrados · <a href="#/paises-temporada">ver todas as temporadas »</a>)</span></h5>
   <div class="table-wrap"><table class="datatable" data-sortable><thead><tr><th data-sort="s">País</th><th class="n" data-sort="n">Pilotos</th><th>Lista de pilotos</th></tr></thead><tbody>${
@@ -4447,6 +4521,25 @@ function getBaseData() {
     }
     BDATA._v17Fixed = true;
   }
+  if (!BDATA._v20F3Fixed && BDATA.f3) {
+    const f3FixMap = new Map((DEFAULT_BASE_DATA.f3.temporadas || []).map(t => [t.ano, t]));
+    BDATA.f3.top2024 = [];
+    for (const r of BDATA.f3.temporadas || []) {
+      const def = f3FixMap.get(r.ano);
+      if (!def) continue;
+      if (def.p) r.p = def.p;
+      if (def.v) r.v = def.v;
+      if (r.ano === 2024 && !r.cc && def.cc) {
+        r.cc = def.cc; r.ccNac = def.ccNac; r.ccPts = def.ccPts;
+        r.vcc = def.vcc; r.vccNac = def.vccNac; r.vccPts = def.vccPts;
+      }
+    }
+    if (!(BDATA.f3.temporadas || []).some(t => t.ano === 2025)) {
+      BDATA.f3.temporadas.push(JSON.parse(JSON.stringify(f3FixMap.get(2025))));
+    }
+    BDATA.f3.construtoresTitulos = JSON.parse(JSON.stringify(DEFAULT_BASE_DATA.f3.construtoresTitulos));
+    BDATA._v20F3Fixed = true;
+  }
   return BDATA;
 }
 function getSponsors() {
@@ -4461,25 +4554,6 @@ function getJornal() {
         v.p = v.p.replace(/fillipo/ig, 'Filippo');
       }
     }
-  }
-  if (!saved._v19Fixed && saved.f3) {
-    const f3FixMap = new Map((DEFAULT_BASE_DATA.f3.temporadas || []).map(t => [t.ano, t]));
-    saved.f3.top2024 = [];
-    for (const r of saved.f3.temporadas || []) {
-      const def = f3FixMap.get(r.ano);
-      if (!def) continue;
-      if (def.p && r.p) r.p = def.p;
-      if (def.v && r.v) r.v = def.v;
-      if (r.ano === 2024 && !r.cc && def.cc) {
-        r.cc = def.cc; r.ccNac = def.ccNac; r.ccPts = def.ccPts;
-        r.vcc = def.vcc; r.vccNac = def.vccNac; r.vccPts = def.vccPts;
-      }
-    }
-    if (!(saved.f3.temporadas || []).some(t => t.ano === 2025)) {
-      saved.f3.temporadas.push(JSON.parse(JSON.stringify(f3FixMap.get(2025))));
-    }
-    saved.f3.construtoresTitulos = JSON.parse(JSON.stringify(DEFAULT_BASE_DATA.f3.construtoresTitulos));
-    saved._v19Fixed = true;
   }
   return saved;
 }
@@ -5173,10 +5247,10 @@ const DEFAULT_S25 = {
     {id:'aston-martin', nome:'ASTON MARTIN', motor:'Aston Martin', cor:'#006F62', nac:'GBR'},
     {id:'haas', nome:'HAAS', motor:'Ferrari', cor:'#787878', nac:'EUA'},
     {id:'toyota', nome:'TOYOTA', motor:'Toyota', cor:'#CC0000', nac:'JAP'},
-    {id:'red-bull', nome:'RED BULL', motor:'Honda', cor:'#1E41FF', nac:'AUT'},
-    {id:'sauber', nome:'SAUBER', motor:'Ferrari', cor:'#D62828', nac:'SUI'},
+    {id:'red-bull', nome:'RED BULL', motor:'RBPT', cor:'#1E41FF', nac:'AUT'},
+    {id:'sauber', nome:'SAUBER', motor:'Aston Martin', cor:'#D62828', nac:'SUI'},
     {id:'alpine', nome:'ALPINE', motor:'Renault', cor:'#0090FF', nac:'FRA'},
-    {id:'alphatauri', nome:'ALPHATAURI', motor:'Honda', cor:'#4E7C9B', nac:'ITA'},
+    {id:'alphatauri', nome:'ALPHATAURI', motor:'RBPT', cor:'#4E7C9B', nac:'ITA'},
     {id:'williams', nome:'WILLIAMS', motor:'Toyota', cor:'#002B5C', nac:'GBR'},
     {id:'mclaren', nome:'MCLAREN', motor:'Renault', cor:'#FF8700', nac:'GBR'}
   ],
@@ -5213,9 +5287,13 @@ function getS25() {
       const dt = defTeams.get(t.id);
       if (dt) {
         if (!t.motor && dt.motor) t.motor = dt.motor;
+        if (!saved._v20MotorsFixed && (t.id === 'sauber' || t.id === 'red-bull' || t.id === 'alphatauri')) {
+          t.motor = dt.motor;
+        }
         if (t.nome) t.nome = fmtConsName(t.nome);
       }
     }
+    saved._v20MotorsFixed = true;
     for (const d of saved.drivers || []) {
       if (d && (d.id === 'sampieri' || /fillipo\s+sampieri/i.test(d.nome || ''))) {
         d.nome = 'Filippo Sampieri';

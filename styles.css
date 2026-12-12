@@ -815,3 +815,9 @@ a.eng-link:hover { color: var(--blue, #176AC7); text-decoration: underline; }
   padding: 4px;
 }
 .team-car-svg, .engine-icon-svg { display: block; max-width: 100%; height: auto; }
+
+/* Equipes em preto na tabela corrida a corrida das temporadas */
+.race-team{font-size:11.5px;color:#111;font-weight:600}
+.race-team a,.race-team .eng-link,.race-team .ch-c,.race-team .ch-x,.race-team .act-cur{color:#111!important;font-weight:600}
+.race-team a:hover{text-decoration:underline}
+[data-theme="dark"] .race-team,[data-theme="dark"] .race-team a,[data-theme="dark"] .race-team .eng-link,[data-theme="dark"] .race-team .ch-c,[data-theme="dark"] .race-team .ch-x,[data-theme="dark"] .race-team .act-cur{color:#f1f5f9!important}
